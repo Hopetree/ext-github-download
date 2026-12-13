@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { AppError } from '../errors';
+import { createMemoryKeyValueStorage } from '../../testing/memory-key-value-storage';
+import { createSlowKeyValueStorage } from '../../testing/slow-key-value-storage';
+import { ProjectsRepository, projectFullName, projectRepo } from './projects-repository';
+import type { KeyValueStorage } from './key-value-storage';
+
+const now = () => new Date('2026-06-01T12:00:00.000Z');
+let counter = 0;
+const generateId = () => `id-${(counter += 1)}`;
+
+function setup(storage: KeyValueStorage = createMemoryKeyValueStorage()): ProjectsRepository {
+  return new ProjectsRepository(storage, { now, generateId });
+}
+
+describe('ProjectsRepository', () => {
+  it('starts empty on a fresh installation', async () => {
+    expect(await setup().list()).toEqual([]);
+  });
+
+  it('adds projects in the order they were added and keeps the case as typed', async () => {
+    const repository = setup();
+
+    const first = await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+    await repository.add({ owner: 'OctoCat', repo: 'Spoon-Knife' });
+
+    expect(first).toEqual({
+      ok: true,
+      project: { id: 'id-1', owner: 'octocat', repo: 'Hello-World', addedAt: now().toISOString() },
+    });
+    expect((await repository.list()).map(projectFullName)).toEqual([
+      'octocat/Hello-World',
+      'OctoCat/Spoon-Knife',
+    ]);
+  });
+
+  it('rejects a repository that was already added, ignoring case', async () => {
+    const repository = setup();
+    const first = await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+    if (!first.ok) {
+      throw new Error('the first project was not added');
+    }
+
+    const result = await repository.add({ owner: 'OCTOCAT', repo: 'hello-world' });
+
+    expect(result).toEqual({ ok: false, reason: 'duplicate', project: first.project });
+    expect(await repository.list()).toHaveLength(1);
+  });
+
+  it('removes a project and reports whether it existed', async () => {
+    const repository = setup();
+    const { project } = await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+
+    expect(await repository.remove('missing')).toBe(false);
+    expect(await repository.remove(project.id)).toBe(true);
+    expect(await repository.list()).toEqual([]);
+    expect(await repository.remove(project.id)).toBe(false);
+  });
+
+  it('does not generate ids for a rejected duplicate', async () => {
+    const repository = setup();
+    await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+    const idsGeneratedSoFar = counter;
+
+    await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+
+    expect(counter).toBe(idsGeneratedSoFar);
+  });
+
+  // Chrome's storage answers asynchronously, so two quick additions read the same list unless
+  // writes wait for each other; the slow storage reproduces that interleaving.
+  it('keeps every project when several are added at the same time', async () => {
+    const repository = setup(createSlowKeyValueStorage());
+
+    await Promise.all([
+      repository.add({ owner: 'a', repo: 'one' }),
+      repository.add({ owner: 'b', repo: 'two' }),
+      repository.add({ owner: 'c', repo: 'three' }),
+    ]);
+
+    expect((await repository.list()).map(projectFullName)).toEqual(['a/one', 'b/two', 'c/three']);
+  });
+
+  it('reports a duplicate when the same repository is added twice at the same time', async () => {
+    const repository = setup(createSlowKeyValueStorage());
+
+    const results = await Promise.all([
+      repository.add({ owner: 'a', repo: 'one' }),
+      repository.add({ owner: 'A', repo: 'ONE' }),
+    ]);
+
+    expect(results.map((result) => result.ok)).toEqual([true, false]);
+    expect(await repository.list()).toHaveLength(1);
+  });
+
+  it('does not resurrect a project that is removed while another one is added', async () => {
+    const repository = setup(createSlowKeyValueStorage());
+    const added = await repository.add({ owner: 'a', repo: 'gone' });
+    if (!added.ok) {
+      throw new Error('the project was not added');
+    }
+
+    await Promise.all([
+      repository.remove(added.project.id),
+      repository.add({ owner: 'b', repo: 'kept' }),
+    ]);
+
+    expect((await repository.list()).map(projectFullName)).toEqual(['b/kept']);
+  });
+
+  it('recovers an empty list when stored data is unusable', async () => {
+    const storage = createMemoryKeyValueStorage();
+    await storage.set('projects', { version: 1, items: 'not-a-list' });
+
+    expect(await setup(storage).list()).toEqual([]);
+    expect(await storage.get('projects')).toEqual({ version: 1, items: [] });
+  });
+
+  it('propagates a storage failure instead of reporting an empty project list', async () => {
+    const storage: KeyValueStorage = {
+      ...createMemoryKeyValueStorage(),
+      get: () => Promise.reject(new AppError('STORAGE', 'read failed')),
+    };
+
+    await expect(setup(storage).list()).rejects.toMatchObject({ code: 'STORAGE' });
+  });
+});
+
+describe('project helpers', () => {
+  it('derive the display name and the repository reference from a project', () => {
+    const project = {
+      id: 'id-1',
+      owner: 'octocat',
+      repo: 'Hello-World',
+      addedAt: now().toISOString(),
+    };
+
+    expect(projectFullName(project)).toBe('octocat/Hello-World');
+    expect(projectRepo(project)).toEqual({ owner: 'octocat', repo: 'Hello-World' });
+  });
+});
