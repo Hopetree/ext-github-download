@@ -1,0 +1,10 @@
+# Generated output
+node_modules/
+dist/
+artifacts/
+
+# Machine-managed lockfile
+package-lock.json
+
+# Upstream text kept byte-identical (Contributor Covenant 2.1)
+CODE_OF_CONDUCT.md

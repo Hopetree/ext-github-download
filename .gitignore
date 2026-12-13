@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output and release artifacts
+dist/
+artifacts/
+*.zip
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Editors
+.idea/
+.vscode/
