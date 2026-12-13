@@ -31,7 +31,9 @@ export function TargetList({ repo, release, disabled, onDownload }: TargetListPr
           >
             {describeTarget(target)}
           </button>
-          {target.size === null ? null : <span class="muted">{formatSize(target.size)}</span>}
+          {target.size === null ? null : (
+            <span class="target-size muted">{formatSize(target.size)}</span>
+          )}
         </li>
       ))}
     </ul>

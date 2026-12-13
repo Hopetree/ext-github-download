@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReleaseSummary } from './release-mapper';
-import type { DownloadTarget } from './download-targets';
-import { listDownloadTargets, matchTarget } from './download-targets';
+import { listDownloadTargets } from './download-targets';
 
 const repo = { owner: 'octocat', repo: 'Hello-World' };
 
@@ -74,45 +73,5 @@ describe('listDownloadTargets', () => {
     expect(targets[0]?.url).toBe(
       'https://github.com/octo%20cat/hello%23world/archive/refs/tags/release/1.0%20beta.zip',
     );
-  });
-});
-
-describe('matchTarget', () => {
-  const current: DownloadTarget = {
-    kind: 'asset',
-    fileName: 'chrome.zip',
-    url: 'https://github.com/octocat/Hello-World/releases/download/v1.0.0/chrome.zip',
-    size: 10,
-  };
-
-  it('returns the only target of the same kind when a newer release still has exactly one', () => {
-    const newer = release({
-      id: 2,
-      tag: 'v1.1.0',
-      assets: [asset(3, 'chrome.zip', 3000, 'v1.1.0')],
-    });
-    expect(matchTarget(newer, current, repo)).toEqual({
-      kind: 'asset',
-      fileName: 'chrome.zip',
-      url: 'https://github.com/octocat/Hello-World/releases/download/v1.1.0/chrome.zip',
-      size: 3000,
-    });
-  });
-
-  it('matches by file name when the newer release has several assets', () => {
-    const newer = release({
-      assets: [asset(3, 'chrome.zip'), asset(4, 'firefox.zip')],
-    });
-    expect(matchTarget(newer, current, repo)?.fileName).toBe('chrome.zip');
-  });
-
-  it('returns null when the file name no longer exists among several assets', () => {
-    const newer = release({ assets: [asset(3, 'chrome-v2.zip'), asset(4, 'firefox.zip')] });
-    expect(matchTarget(newer, current, repo)).toBeNull();
-  });
-
-  it('returns null when the newer release offers another kind only', () => {
-    const newer = release({ assets: [] });
-    expect(matchTarget(newer, current, repo)).toBeNull();
   });
 });

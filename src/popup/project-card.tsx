@@ -5,7 +5,7 @@ import { repoUrl } from '../shared/github/repo-input';
 import type { Project } from '../shared/storage/projects-repository';
 import { projectFullName, projectRepo } from '../shared/storage/projects-repository';
 import { ErrorNotice } from '../shared/ui/error-notice';
-import { formatDate } from '../shared/ui/format';
+import { formatAge, formatDate } from '../shared/ui/format';
 import type { ProjectUi } from './popup-state';
 import { TargetList } from './target-list';
 import { VersionList } from './version-list';
@@ -14,20 +14,25 @@ interface ProjectCardProps {
   readonly project: Project;
   readonly ui: ProjectUi;
   readonly latest: ReleaseSummary | undefined;
+  /** When GitHub last confirmed the shown release; null when it was never requested. */
+  readonly latestFetchedAt: string | null;
   readonly versions: readonly ReleaseSummary[] | undefined;
+  readonly onRefresh: (project: Project) => void;
   readonly onDownload: (project: Project, release: ReleaseSummary, target: DownloadTarget) => void;
   readonly onToggleVersions: (project: Project) => void;
-  readonly onRetry: (project: Project) => void;
+  readonly onRefreshVersions: (project: Project) => void;
 }
 
 export function ProjectCard({
   project,
   ui,
   latest,
+  latestFetchedAt,
   versions,
+  onRefresh,
   onDownload,
   onToggleVersions,
-  onRetry,
+  onRefreshVersions,
 }: ProjectCardProps) {
   const repo = projectRepo(project);
   const busy = ui.downloading;
@@ -39,7 +44,17 @@ export function ProjectCard({
           {projectFullName(project)}
         </a>
         <span class="actions">
-          {ui.refreshing ? <span class="muted">更新中…</span> : null}
+          <button
+            type="button"
+            class="link"
+            disabled={ui.refreshing}
+            onClick={(event: TargetedMouseEvent<HTMLButtonElement>) => {
+              event.preventDefault();
+              onRefresh(project);
+            }}
+          >
+            {ui.refreshing ? '刷新中…' : '刷新'}
+          </button>
           <button
             type="button"
             class="link"
@@ -62,16 +77,12 @@ export function ProjectCard({
             <span class="release-tag">{latest.tag}</span>
             {latest.prerelease ? <span class="tag">预发布</span> : null}
             <span class="muted">{formatDate(latest.publishedAt)}</span>
+            {latestFetchedAt ? (
+              <span class="muted">· 更新于 {formatAge(latestFetchedAt, Date.now())}</span>
+            ) : null}
           </p>
           {ui.latestError ? (
-            <ErrorNotice
-              error={ui.latestError}
-              note={
-                ui.latestUnverified
-                  ? '未能确认下面这个版本是否仍为最新。再次点击即可下载它。'
-                  : '下面显示的是之前缓存的版本。'
-              }
-            />
+            <ErrorNotice error={ui.latestError} note="下面显示的是上次获取到的数据。" />
           ) : null}
           <TargetList
             repo={repo}
@@ -82,29 +93,22 @@ export function ProjectCard({
         </div>
       ) : ui.latestError ? (
         <div class="release">
-          <ErrorNotice error={ui.latestError} />
-          <p class="actions">
-            <button
-              type="button"
-              onClick={(event: TargetedMouseEvent<HTMLButtonElement>) => {
-                event.preventDefault();
-                onRetry(project);
-              }}
-            >
-              重试
-            </button>
-          </p>
+          <ErrorNotice error={ui.latestError} note="点「刷新」重试。" />
         </div>
       ) : (
-        <p class="muted">{ui.refreshing ? '正在获取最新版本…' : '等待获取最新版本…'}</p>
+        <p class="muted">
+          {ui.refreshing ? '正在获取最新版本…' : '尚未获取过数据，点「刷新」获取。'}
+        </p>
       )}
 
       {ui.versionsError ? <ErrorNotice error={ui.versionsError} /> : null}
-      {ui.versions === 'open' && versions ? (
+      {ui.versions !== 'closed' && versions ? (
         <VersionList
           repo={repo}
           versions={versions}
           disabled={busy}
+          refreshing={ui.versions === 'loading'}
+          onRefresh={() => onRefreshVersions(project)}
           onDownload={(target, release) => onDownload(project, release, target)}
         />
       ) : null}

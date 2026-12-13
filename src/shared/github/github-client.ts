@@ -15,28 +15,36 @@ export type FetchReleasesResult =
   | { readonly status: 'not-modified'; readonly cache: CachedReleases }
   | { readonly status: 'error'; readonly error: AppError };
 
+/** Outcome of checking an access token against `GET /user`. */
+export type TokenCheck =
+  { readonly ok: true; readonly login: string } | { readonly ok: false; readonly error: AppError };
+
 export interface GithubClientDeps {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
+  /** The configured access token, read for every request so a change applies immediately. */
+  readonly getToken?: () => Promise<string | null>;
 }
 
-/**
- * Read-only client for the public GitHub REST API. It is called from extension pages
- * only, without credentials, so no secret is ever stored or sent.
- */
 /**
  * Wrapper around the global fetch. Storing `fetch` itself and calling it as a class member
  * passes the client as `this`, which browsers reject with "Illegal invocation".
  */
 const fetchFromBrowser: typeof fetch = (input, init) => fetch(input, init);
 
+/**
+ * Client for the GitHub REST API. Without a token requests are anonymous; with a token they
+ * are made as the token's owner. The token is only ever sent to this API.
+ */
 export class GithubClient {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => Date;
+  private readonly getToken: (() => Promise<string | null>) | undefined;
 
   constructor(deps: GithubClientDeps = {}) {
     this.fetchImpl = deps.fetchImpl ?? fetchFromBrowser;
     this.now = deps.now ?? (() => new Date());
+    this.getToken = deps.getToken;
   }
 
   /** `GET /repos/{owner}/{repo}/releases/latest` — the release GitHub labels "Latest". */
@@ -54,6 +62,41 @@ export class GithubClient {
     );
   }
 
+  /** Checks a token (before it is stored) by asking GitHub who it belongs to. */
+  async verifyToken(token: string): Promise<TokenCheck> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${GITHUB_API_BASE_URL}/user`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': GITHUB_API_VERSION,
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+      });
+    } catch (error) {
+      return { ok: false, error: toTransportError(error) };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: toAppError(
+          classifyFailure(response.status, response.headers, this.now().getTime()),
+          response.status,
+        ),
+      };
+    }
+    try {
+      const body = (await response.json()) as { login?: unknown };
+      if (typeof body.login !== 'string' || body.login === '') {
+        return { ok: false, error: new AppError('BAD_RESPONSE', 'GitHub did not report a login') };
+      }
+      return { ok: true, login: body.login };
+    } catch (error) {
+      return { ok: false, error: toBodyError(error) };
+    }
+  }
+
   private async request(
     repo: RepoRef,
     path: string,
@@ -61,6 +104,7 @@ export class GithubClient {
     map: (json: unknown) => CachedReleases['releases'],
   ): Promise<FetchReleasesResult> {
     const url = `${GITHUB_API_BASE_URL}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${path}`;
+    const token = await this.readToken();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), GITHUB_REQUEST_TIMEOUT_MS);
     let response: Response;
@@ -69,6 +113,7 @@ export class GithubClient {
         headers: {
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': GITHUB_API_VERSION,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(cached?.etag ? { 'If-None-Match': cached.etag } : {}),
         },
         cache: 'no-store',
@@ -113,6 +158,18 @@ export class GithubClient {
       };
     } catch (error) {
       return { status: 'error', error: toBodyError(error) };
+    }
+  }
+
+  /** A failing token store must not make every request fail, so an error means "anonymous". */
+  private async readToken(): Promise<string | null> {
+    if (!this.getToken) {
+      return null;
+    }
+    try {
+      return await this.getToken();
+    } catch {
+      return null;
     }
   }
 }

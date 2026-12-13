@@ -11,11 +11,21 @@ interface VersionListProps {
   readonly repo: RepoRef;
   readonly versions: readonly ReleaseSummary[];
   readonly disabled: boolean;
+  readonly refreshing: boolean;
+  /** Asks GitHub for the newest list; the only way the stored list is updated. */
+  readonly onRefresh: () => void;
   readonly onDownload: (target: DownloadTarget, release: ReleaseSummary) => void;
 }
 
-/** Every published release, newest first; a version expands into its download buttons. */
-export function VersionList({ repo, versions, disabled, onDownload }: VersionListProps) {
+/** The stored releases, newest first; a version expands into its download buttons. */
+export function VersionList({
+  repo,
+  versions,
+  disabled,
+  refreshing,
+  onRefresh,
+  onDownload,
+}: VersionListProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
 
   function toggle(releaseId: number): void {
@@ -32,6 +42,12 @@ export function VersionList({ repo, versions, disabled, onDownload }: VersionLis
 
   return (
     <div class="versions">
+      <div class="version-header">
+        <span class="muted">已缓存的版本列表，共 {versions.length} 个</span>
+        <button type="button" class="link" disabled={refreshing} onClick={onRefresh}>
+          {refreshing ? '刷新中…' : '刷新版本列表'}
+        </button>
+      </div>
       {versions.length === 0 ? (
         <p class="muted">该仓库还没有发布版本。</p>
       ) : (

@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useRef, useState } from 'preact/hooks';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import type { DownloadTarget } from '../shared/github/download-targets';
-import { isCacheFresh } from '../shared/github/release-cache';
-import type { ReleaseSummary } from '../shared/github/release-mapper';
-import { planLatestDownload } from '../shared/github/latest-download';
 import { repoKey } from '../shared/github/repo-input';
 import { refreshSequentially } from '../shared/github/sequential-refresh';
 import type { Project } from '../shared/storage/projects-repository';
@@ -24,12 +21,16 @@ import {
   latestCache,
   listCache,
   loadPopupSnapshot,
-  projectsNeedingRefresh,
 } from './popup-state';
 
 const INFO_NOTICE_MS = 8000;
 const KEPT_NOTICES = 4;
 
+/**
+ * Stored data is shown as it is: nothing is requested when the popup opens. Requests happen
+ * only when a project is added (it has no data yet), when a refresh is clicked, and the first
+ * time the version picker is opened (there is nothing to show otherwise).
+ */
 export function PopupApp() {
   const services = useServices();
   const snapshot = useStored(
@@ -49,7 +50,6 @@ export function PopupApp() {
   latestSnapshot.current = snapshot.value;
   const latestUi = useRef<UiByProject>(uiByProject);
   latestUi.current = uiByProject;
-  const opened = useRef(false);
 
   const patchUi = useCallback((projectId: string, patch: Partial<ProjectUi>) => {
     setUiByProject((previous) =>
@@ -106,7 +106,7 @@ export function PopupApp() {
               return;
             }
             await services.releaseCache.save(repoKey(projectRepo(project)), 'latest', result.cache);
-            patchUi(project.id, { refreshing: false, latestError: null, latestUnverified: false });
+            patchUi(project.id, { refreshing: false, latestError: null });
           },
         });
       } catch (error) {
@@ -134,35 +134,21 @@ export function PopupApp() {
     }
   }, [refreshProjects]);
 
-  // Refreshes stale caches once the stored data is in; the first render has no snapshot yet.
-  const loaded = snapshot.value !== undefined;
-  useEffect(() => {
-    const current = latestSnapshot.current;
-    if (!loaded || !current || opened.current) {
-      return;
-    }
-    opened.current = true;
-    void refreshProjects(projectsNeedingRefresh(current, Date.now()));
-  }, [loaded, refreshProjects]);
-
-  const toggleVersions = useCallback(
+  /** Loads or reloads the version list; also used by the explicit refresh in the picker. */
+  const loadVersions = useCallback(
     async (project: Project) => {
-      if (latestUi.current.get(project.id)?.versions === 'open') {
-        patchUi(project.id, { versions: 'closed' });
-        return;
-      }
       patchUi(project.id, { versions: 'loading', versionsError: null });
       const current = latestSnapshot.current;
-      const cached = current ? listCache(current, project) : undefined;
       try {
-        if (!isCacheFresh(cached, Date.now())) {
-          const result = await services.github.fetchReleases(projectRepo(project), cached);
-          if (result.status === 'error') {
-            patchUi(project.id, { versions: 'closed', versionsError: result.error });
-            return;
-          }
-          await services.releaseCache.save(repoKey(projectRepo(project)), 'list', result.cache);
+        const result = await services.github.fetchReleases(
+          projectRepo(project),
+          current ? listCache(current, project) : undefined,
+        );
+        if (result.status === 'error') {
+          patchUi(project.id, { versions: 'closed', versionsError: result.error });
+          return;
         }
+        await services.releaseCache.save(repoKey(projectRepo(project)), 'list', result.cache);
         patchUi(project.id, { versions: 'open', versionsError: null });
       } catch (error) {
         patchUi(project.id, { versions: 'closed', versionsError: AppError.from(error) });
@@ -171,43 +157,28 @@ export function PopupApp() {
     [patchUi, services.github, services.releaseCache],
   );
 
-  const download = useCallback(
-    async (project: Project, shown: ReleaseSummary, wanted: DownloadTarget) => {
-      const repo = projectRepo(project);
+  const toggleVersions = useCallback(
+    async (project: Project) => {
+      if (latestUi.current.get(project.id)?.versions === 'open') {
+        patchUi(project.id, { versions: 'closed' });
+        return;
+      }
       const current = latestSnapshot.current;
-      const unverified = latestUi.current.get(project.id)?.latestUnverified ?? false;
-      const latest = current ? cachedLatest(current, project) : undefined;
-      // "Download the latest" is confirmed with GitHub once more; a file the user picked from
-      // an older release is downloaded exactly as chosen.
-      const confirmLatest = !unverified && latest !== undefined && latest.id === shown.id;
+      if (current && listCache(current, project)) {
+        // Stored versions are shown as they are; only an explicit refresh asks GitHub.
+        patchUi(project.id, { versions: 'open', versionsError: null });
+        return;
+      }
+      await loadVersions(project);
+    },
+    [loadVersions, patchUi],
+  );
+
+  const download = useCallback(
+    async (project: Project, target: DownloadTarget) => {
+      // Exactly what is shown is downloaded: no hidden request updates the release first.
       patchUi(project.id, { downloading: true });
-
       try {
-        let target = wanted;
-        if (confirmLatest) {
-          const result = await services.github.fetchLatestRelease(
-            repo,
-            current ? latestCache(current, project) : undefined,
-          );
-          if (result.status !== 'error') {
-            await services.releaseCache.save(repoKey(repo), 'latest', result.cache);
-          }
-          const outcome = planLatestDownload(repo, shown, wanted, result);
-          if (outcome.kind === 'choose-again') {
-            pushNotice('info', `最新版本已变为 ${outcome.release.tag}，请重新选择要下载的文件。`);
-            return;
-          }
-          if (outcome.kind === 'unverified') {
-            patchUi(project.id, { latestUnverified: true, latestError: outcome.error });
-            return;
-          }
-          target = outcome.target;
-          const latestTag = result.status === 'error' ? undefined : result.cache.releases[0]?.tag;
-          if (outcome.status === 'updated' && latestTag) {
-            pushNotice('info', `最新版本是 ${latestTag}，已改为下载该版本的文件。`);
-          }
-        }
-
         await services.downloadTab.open(target.url);
         pushNotice('info', `已在新标签页中打开下载：${target.fileName}`);
       } catch (error) {
@@ -216,14 +187,7 @@ export function PopupApp() {
         patchUi(project.id, { downloading: false });
       }
     },
-    [
-      patchUi,
-      pushNotice,
-      reportError,
-      services.downloadTab,
-      services.github,
-      services.releaseCache,
-    ],
+    [patchUi, pushNotice, reportError, services.downloadTab],
   );
 
   const openOptions = useCallback(async () => {
@@ -287,10 +251,12 @@ export function PopupApp() {
                 project={project}
                 ui={uiByProject.get(project.id) ?? idleProjectUi}
                 latest={cachedLatest(data, project)}
+                latestFetchedAt={latestCache(data, project)?.fetchedAt ?? null}
                 versions={cachedVersions(data, project)}
-                onDownload={(project, release, target) => void download(project, release, target)}
-                onToggleVersions={(project) => void toggleVersions(project)}
-                onRetry={(project) => void refreshProjects([project])}
+                onRefresh={(selected) => void refreshProjects([selected])}
+                onDownload={(owner, _release, target) => void download(owner, target)}
+                onToggleVersions={(selected) => void toggleVersions(selected)}
+                onRefreshVersions={(selected) => void loadVersions(selected)}
               />
             ))}
           </ul>

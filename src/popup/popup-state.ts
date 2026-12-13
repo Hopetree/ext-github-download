@@ -1,5 +1,4 @@
 import type { AppError } from '../shared/errors';
-import { isCacheFresh } from '../shared/github/release-cache';
 import type { ReleaseSummary } from '../shared/github/release-mapper';
 import { repoKey } from '../shared/github/repo-input';
 import type { Project } from '../shared/storage/projects-repository';
@@ -13,8 +12,6 @@ export type VersionsStatus = 'closed' | 'loading' | 'open';
 export interface ProjectUi {
   readonly refreshing: boolean;
   readonly latestError: AppError | null;
-  /** Set after GitHub could not confirm the latest release; the cached one is offered as such. */
-  readonly latestUnverified: boolean;
   readonly versions: VersionsStatus;
   readonly versionsError: AppError | null;
   readonly downloading: boolean;
@@ -23,7 +20,6 @@ export interface ProjectUi {
 export const idleProjectUi: ProjectUi = {
   refreshing: false,
   latestError: null,
-  latestUnverified: false,
   versions: 'closed',
   versionsError: null,
   downloading: false,
@@ -65,18 +61,11 @@ export function cachedVersions(
   return cacheEntry(snapshot, project)?.list?.releases;
 }
 
-/** The latest-release cache a request should revalidate with, when there is one. */
+/** The stored latest-release query, used to revalidate it with its ETag. */
 export function latestCache(snapshot: PopupSnapshot, project: Project) {
   return cacheEntry(snapshot, project)?.latest;
 }
 
 export function listCache(snapshot: PopupSnapshot, project: Project) {
   return cacheEntry(snapshot, project)?.list;
-}
-
-/** Projects whose latest-release cache is missing or older than the cache TTL. */
-export function projectsNeedingRefresh(snapshot: PopupSnapshot, nowMs: number): readonly Project[] {
-  return snapshot.projects.filter(
-    (project) => !isCacheFresh(latestCache(snapshot, project), nowMs),
-  );
 }

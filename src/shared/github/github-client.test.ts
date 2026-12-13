@@ -225,3 +225,79 @@ describe('GithubClient', () => {
     }
   });
 });
+
+describe('GithubClient access token', () => {
+  const token = 'github_pat_11ABCDEFG0exampleTokenValue';
+
+  function clientWithToken(fetchImpl: typeof fetch, value: string | null): GithubClient {
+    return new GithubClient({ fetchImpl, now, getToken: async () => value });
+  }
+
+  it('sends the token as a Bearer header on release requests', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(release(1, 'v1.0.0')));
+
+    await clientWithToken(fetchImpl, token).fetchLatestRelease(repo);
+
+    const headers = new Headers(fetchImpl.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('authorization')).toBe(`Bearer ${token}`);
+  });
+
+  it('sends no Authorization header without a token', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(release(1, 'v1.0.0')));
+
+    await clientWithToken(fetchImpl, null).fetchLatestRelease(repo);
+
+    expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).has('authorization')).toBe(false);
+  });
+
+  it('falls back to an anonymous request when the token store fails', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json(release(1, 'v1.0.0')));
+    const client = new GithubClient({
+      fetchImpl,
+      now,
+      getToken: () => Promise.reject(new Error('storage unavailable')),
+    });
+
+    const result = await client.fetchLatestRelease(repo);
+
+    expect(result.status).toBe('updated');
+    expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).has('authorization')).toBe(false);
+  });
+
+  it('reports a 401 as UNAUTHORIZED so the token can be replaced', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 401 }));
+
+    const result = await clientWithToken(fetchImpl, 'bad-token').fetchLatestRelease(repo);
+
+    expect(result).toMatchObject({ status: 'error', error: { code: 'UNAUTHORIZED' } });
+  });
+
+  it('checks a token by asking GitHub for its login', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(json({ login: 'octocat' }));
+
+    const check = await clientWith(fetchImpl).verifyToken(token);
+
+    expect(check).toEqual({ ok: true, login: 'octocat' });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.github.com/user');
+    expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${token}`);
+  });
+
+  it('reports an invalid token without throwing', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 401 }));
+
+    const check = await clientWith(fetchImpl).verifyToken('bad-token');
+
+    expect(check).toMatchObject({ ok: false, error: { code: 'UNAUTHORIZED' } });
+  });
+
+  it('reports a non-JSON /user answer as BAD_RESPONSE', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('nope', { status: 200 }));
+
+    const check = await clientWith(fetchImpl).verifyToken(token);
+
+    expect(check).toMatchObject({ ok: false, error: { code: 'BAD_RESPONSE' } });
+  });
+});

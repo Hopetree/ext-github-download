@@ -35,6 +35,7 @@ export const ErrorCodes = [
   'NETWORK',
   'BAD_RESPONSE',
   'STORAGE',
+  'UNAUTHORIZED',
   'DOWNLOAD_FAILED',
   'UNKNOWN',
 ] as const;

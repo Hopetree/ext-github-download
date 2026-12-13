@@ -42,21 +42,6 @@ export function listDownloadTargets(repo: RepoRef, release: ReleaseSummary): Dow
   ];
 }
 
-/** Finds the counterpart of `target` inside a newer release, or `null` when there is none. */
-export function matchTarget(
-  release: ReleaseSummary,
-  target: DownloadTarget,
-  repo: RepoRef,
-): DownloadTarget | null {
-  const candidates = listDownloadTargets(repo, release).filter(
-    (candidate) => candidate.kind === target.kind,
-  );
-  if (candidates.length === 1) {
-    return candidates[0] ?? null;
-  }
-  return candidates.find((candidate) => candidate.fileName === target.fileName) ?? null;
-}
-
 function sourceArchiveUrl(repo: RepoRef, tag: string, format: 'zip' | 'tar.gz'): string {
   const encodedTag = tag
     .split('/')

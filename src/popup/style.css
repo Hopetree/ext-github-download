@@ -1,5 +1,5 @@
 body {
-  width: 380px;
+  width: 720px;
 }
 
 .popup {
@@ -33,15 +33,17 @@ body {
 }
 
 .projects {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .project {
+  min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -91,6 +93,7 @@ body {
 }
 
 .target-button {
+  flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -99,10 +102,24 @@ body {
   text-align: left;
 }
 
+.target-size {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .versions {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+
+.version-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
 }
 
 .version-list {

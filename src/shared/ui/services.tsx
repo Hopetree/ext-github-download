@@ -4,6 +4,7 @@ import { useContext, useState } from 'preact/hooks';
 import { createDownloadTabOpener } from '../github/download-tab';
 import type { DownloadTabOpener } from '../github/download-tab';
 import { GithubClient } from '../github/github-client';
+import { AuthRepository } from '../storage/auth-repository';
 import { createLocalKeyValueStorage } from '../storage/key-value-storage';
 import type { KeyValueStorage } from '../storage/key-value-storage';
 import { ProjectsRepository } from '../storage/projects-repository';
@@ -13,6 +14,8 @@ import { ReleaseCacheRepository } from '../storage/release-cache-repository';
 export interface UiServices {
   readonly projects: ProjectsRepository;
   readonly releaseCache: ReleaseCacheRepository;
+  /** The optional GitHub access token. */
+  readonly auth: AuthRepository;
   readonly github: GithubClient;
   /** Opens a release file in a new tab so that the browser downloads it. */
   readonly downloadTab: DownloadTabOpener;
@@ -23,10 +26,12 @@ export interface UiServices {
 
 export function createUiServices(): UiServices {
   const local = createLocalKeyValueStorage();
+  const auth = new AuthRepository(local);
   return {
     projects: new ProjectsRepository(local),
     releaseCache: new ReleaseCacheRepository(local),
-    github: new GithubClient(),
+    auth,
+    github: new GithubClient({ getToken: () => auth.getToken() }),
     downloadTab: createDownloadTabOpener({
       // Opened in the background so the popup stays open for the next download.
       create: (url) => chrome.tabs.create({ url, active: false }),
@@ -40,7 +45,7 @@ export const ServicesContext = createContext<UiServices | null>(null);
 
 /**
  * Creates the services while rendering, inside the error boundary: if a browser API the
- * extension relies on is missing, the boundary shows an explanation instead of a blank page.
+ * extension relies on is missing, the boundary shows an explanation instead of an empty page.
  */
 export function ServicesProvider({ children }: { readonly children: ComponentChildren }) {
   const [services] = useState(createUiServices);

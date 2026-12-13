@@ -20,7 +20,7 @@ export function describeError(error: AppError): ErrorText {
     case 'NOT_FOUND':
       return {
         title: '未找到该仓库，或它还没有正式发布的版本',
-        detail: '私有仓库需要访问令牌，而本扩展不保存任何凭据。',
+        detail: '如果它是私有仓库，请先在选项页配置有权限的令牌。',
       };
     case 'NO_RELEASES':
       return { title: '该仓库还没有发布版本' };
@@ -45,6 +45,11 @@ export function describeError(error: AppError): ErrorText {
       return {
         title: '扩展本地数据读写失败',
         detail: '请在扩展管理页重新加载扩展后重试。',
+      };
+    case 'UNAUTHORIZED':
+      return {
+        title: 'GitHub 令牌无效或已过期',
+        detail: '请在选项页更新或清除令牌。',
       };
     case 'DOWNLOAD_FAILED':
       return { title: '无法开始下载', detail: '请直接在 GitHub 的发布页下载。' };

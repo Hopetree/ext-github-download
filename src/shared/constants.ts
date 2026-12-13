@@ -13,19 +13,13 @@ export const RELEASES_PER_PAGE = 100;
 /** Unauthenticated GitHub REST API limit is 60 requests per hour, so requests time out early. */
 export const GITHUB_REQUEST_TIMEOUT_MS = 20_000;
 
-/**
- * Anonymous requests count against the hourly GitHub rate limit even when GitHub answers
- * `304 Not Modified` (measured), so a cached release list is not revalidated more often
- * than this.
- */
-export const RELEASE_CACHE_TTL_MS = 30 * 60 * 1000;
-
 /** Every persisted document carries this version; see `document-store.ts` for the migration path. */
 export const STORAGE_SCHEMA_VERSION = 1;
 
 export const STORAGE_KEYS = {
   projects: 'projects',
   releaseCache: 'releaseCache',
+  auth: 'auth',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

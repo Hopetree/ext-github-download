@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'preact/hooks';
+import type { TargetedSubmitEvent } from 'preact';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import { repoKey, repoUrl } from '../shared/github/repo-input';
@@ -21,6 +22,12 @@ export function OptionsApp() {
     () => services.projects.list(),
     [{ storage: services.local, key: STORAGE_KEYS.projects }],
   );
+  const auth = useStored(
+    () => services.auth.get(),
+    [{ storage: services.local, key: STORAGE_KEYS.auth }],
+  );
+  const [tokenInput, setTokenInput] = useState('');
+  const [savingToken, setSavingToken] = useState(false);
   const [notices, setNotices] = useState<readonly Notice[]>([]);
   const nextNoticeId = useRef(0);
 
@@ -60,6 +67,46 @@ export function OptionsApp() {
     },
     [pushNotice, reportError, services.projects, services.releaseCache],
   );
+
+  const saveToken = useCallback(
+    async (event: TargetedSubmitEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (savingToken) {
+        return;
+      }
+      const token = tokenInput.trim();
+      if (token === '') {
+        pushNotice({ kind: 'error', text: '请输入 GitHub 令牌。' });
+        return;
+      }
+      setSavingToken(true);
+      try {
+        // The token is checked before it is stored, so a typo cannot silently break requests.
+        const check = await services.github.verifyToken(token);
+        if (!check.ok) {
+          reportError(check.error);
+          return;
+        }
+        await services.auth.save(token, check.login);
+        setTokenInput('');
+        pushNotice({ kind: 'info', text: `令牌已保存，请求将以 ${check.login} 的身份发出。` });
+      } catch (error) {
+        reportError(error);
+      } finally {
+        setSavingToken(false);
+      }
+    },
+    [pushNotice, reportError, savingToken, services.auth, services.github, tokenInput],
+  );
+
+  const clearToken = useCallback(async () => {
+    try {
+      await services.auth.clear();
+      pushNotice({ kind: 'info', text: '已清除令牌，之后的请求以匿名方式进行。' });
+    } catch (error) {
+      reportError(error);
+    }
+  }, [pushNotice, reportError, services.auth]);
 
   return (
     <main class="options">
@@ -112,13 +159,56 @@ export function OptionsApp() {
       </section>
 
       <section class="panel">
+        <h2>GitHub 令牌（可选）</h2>
+        <p class="muted">
+          配置一个只读的个人访问令牌后，请求以你的账号身份发出：匿名调用为每小时 60 次，使用令牌后为
+          5000 次，且 304 响应不计入额度。推荐创建 fine-grained token，只勾选公开仓库的只读权限。
+        </p>
+        <form onSubmit={(event) => void saveToken(event)}>
+          <div class="add-project-row">
+            <label class="visually-hidden" for="token-input">
+              GitHub 令牌
+            </label>
+            <input
+              id="token-input"
+              type="password"
+              value={tokenInput}
+              onInput={(event) => setTokenInput(event.currentTarget.value)}
+              placeholder="github_pat_… 或 ghp_…"
+              autocomplete="off"
+              spellcheck={false}
+            />
+            <button type="submit" disabled={savingToken}>
+              {savingToken ? '验证中…' : '保存并验证'}
+            </button>
+          </div>
+        </form>
+        <p class="muted">
+          {auth.value?.token
+            ? `已设置令牌（结尾 …${auth.value.token.slice(-4)}${
+                auth.value.login ? `，登录为 ${auth.value.login}` : ''
+              }）。`
+            : '当前未设置令牌，使用匿名请求。'}
+          {auth.value?.token ? (
+            <button type="button" class="link" onClick={() => void clearToken()}>
+              清除令牌
+            </button>
+          ) : null}
+        </p>
+        <p class="muted">
+          令牌只保存在扩展本地存储中，只会作为 Authorization 头发送给
+          api.github.com，不写入日志，也不与任何其他服务通信。
+        </p>
+      </section>
+
+      <section class="panel">
         <h2>数据与权限</h2>
         <p class="muted">
-          项目列表与各项目的版本缓存保存在浏览器的扩展本地存储中，不上传到任何服务器，也不包含任何
-          GitHub
-          凭据。为此扩展只使用「存储」权限，安装时不会出现权限提示；下载在新标签页中进行，由浏览器自行完成。
+          项目列表与版本缓存保存在浏览器的扩展本地存储中，不上传到任何服务器。扩展只使用「存储」权限，安装时不会出现权限提示；下载在新标签页中进行，由浏览器自行完成。
         </p>
-        <p class="muted">GitHub 接口以匿名方式调用，每个 IP 每小时 60 次。</p>
+        <p class="muted">
+          打开弹窗不会请求数据；只有添加项目、点击「刷新」或首次展开版本列表时才会请求 GitHub。
+        </p>
       </section>
     </main>
   );

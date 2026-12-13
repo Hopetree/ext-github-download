@@ -7,6 +7,7 @@ export interface HeadersLike {
 
 export type GithubFailure =
   | { readonly code: 'NOT_FOUND' }
+  | { readonly code: 'UNAUTHORIZED' }
   | { readonly code: 'RATE_LIMITED'; readonly resetAt: number | null }
   | { readonly code: 'FORBIDDEN' }
   | { readonly code: 'HTTP_ERROR' };
@@ -20,6 +21,9 @@ export function classifyFailure(
   headers: HeadersLike,
   nowMs: number,
 ): GithubFailure {
+  if (status === 401) {
+    return { code: 'UNAUTHORIZED' };
+  }
   if (status === 404) {
     return { code: 'NOT_FOUND' };
   }
@@ -33,7 +37,7 @@ export function classifyFailure(
       };
     }
   }
-  if (status === 401 || status === 403) {
+  if (status === 403) {
     return { code: 'FORBIDDEN' };
   }
   return { code: 'HTTP_ERROR' };
@@ -45,6 +49,8 @@ export function toAppError(failure: GithubFailure, status: number): AppError {
       return new AppError('NOT_FOUND', 'Repository not found or has no published release', {
         status,
       });
+    case 'UNAUTHORIZED':
+      return new AppError('UNAUTHORIZED', 'GitHub rejected the access token', { status });
     case 'RATE_LIMITED':
       return new AppError('RATE_LIMITED', 'GitHub API rate limit exceeded', {
         status,

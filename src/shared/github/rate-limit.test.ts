@@ -57,8 +57,8 @@ describe('classifyFailure', () => {
     });
   });
 
-  it('maps 401 to FORBIDDEN', () => {
-    expect(classifyFailure(401, headers({}), now)).toEqual({ code: 'FORBIDDEN' });
+  it('maps 401 to UNAUTHORIZED', () => {
+    expect(classifyFailure(401, headers({}), now)).toEqual({ code: 'UNAUTHORIZED' });
   });
 
   it.each([400, 410, 422, 500, 502, 503])('maps %s to HTTP_ERROR', (status) => {
@@ -122,5 +122,21 @@ describe('HeadersLike', () => {
     expect(like.get('x-ratelimit-remaining')).toBe('0');
     expect(like.get('retry-after')).toBeNull();
     expect(new Headers({ 'X-RateLimit-Remaining': '3' }).get('x-ratelimit-remaining')).toBe('3');
+  });
+});
+
+describe('classifyFailure authentication', () => {
+  it('still treats 403 with an exhausted quota as RATE_LIMITED', () => {
+    expect(classifyFailure(403, headers({ 'x-ratelimit-remaining': '0' }), now)).toEqual({
+      code: 'RATE_LIMITED',
+      resetAt: null,
+    });
+  });
+
+  it('describes UNAUTHORIZED with the HTTP status', () => {
+    expect(toAppError({ code: 'UNAUTHORIZED' }, 401)).toMatchObject({
+      code: 'UNAUTHORIZED',
+      details: { status: 401 },
+    });
   });
 });
