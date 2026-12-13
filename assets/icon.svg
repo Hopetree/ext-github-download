@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Source of public/icons/icon-{16,32,48,128}.png; rendered with headless Chrome. -->
+  <rect width="128" height="128" rx="28" fill="#181717"/>
+  <path d="M64 22v54" fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round"/>
+  <path d="M36 54l28 28 28-28" fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M32 106h64" fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round"/>
+</svg>
