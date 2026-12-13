@@ -1,5 +1,7 @@
 # ext-github-download
 
+[![CI](https://github.com/Hopetree/ext-github-download/actions/workflows/ci.yml/badge.svg)](https://github.com/Hopetree/ext-github-download/actions/workflows/ci.yml)
+
 集中管理一组 GitHub 项目，在弹窗里一键**在新标签页中下载**最新（或指定版本）的 Release 包。
 
 MIT 许可 · 不需要账号或令牌 · 只申请 `storage` 一个权限 · 不发送遥测 · 无远程代码。
