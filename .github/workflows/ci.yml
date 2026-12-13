@@ -1,0 +1,79 @@
+name: CI
+
+# Checks every push and pull request; a pushed `v*` tag additionally publishes a GitHub
+# release with the packaged extension. Everything runs through the npm scripts that are
+# used locally, so a green pipeline means the same commands pass on a developer machine.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to the same branch supersedes its running build. Tag builds are never
+# cancelled, so a release is not interrupted.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  verify:
+    name: Verify and package
+    runs-on: ubuntu-latest
+    steps:
+      # Third-party actions are limited to the official GitHub ones, each pinned to a commit.
+      - name: Check out the repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies from the lockfile
+        run: npm ci
+      # Fails when the manifest, package.json, directory name, README, CHANGELOG and — on
+      # tag builds — the pushed tag do not all carry the same project name and version.
+      - name: Check the project identity
+        run: npm run check:metadata
+      - name: Check formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Test
+        run: npm run test
+      - name: Build
+        run: npm run build
+      - name: Package the extension
+        run: npm run zip
+      - name: Upload the packaged extension
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: extension-package
+          path: artifacts/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    # Only a pushed tag publishes; the package itself was built and checked by `verify`.
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the packaged extension
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: extension-package
+          path: artifacts
+      # `--verify-tag` fails if the tag does not exist; the file name carries the version
+      # read from the manifest, so nothing here repeats a version number.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" artifacts/*.zip --verify-tag --title "$TAG" --generate-notes

@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a capability the extension does not have yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This extension deliberately stays small: it manages a list of GitHub projects and
+        opens release files for download. Please describe the problem, not only a solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that the extension makes awkward or impossible?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to happen
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other extensions, scripts or manual steps that solve it today.
+    validations:
+      required: false

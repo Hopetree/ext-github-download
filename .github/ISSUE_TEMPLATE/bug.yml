@@ -1,0 +1,50 @@
+name: Bug report
+description: Report something that does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please do not include secrets,
+        tokens or private repository names.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: The output of opening `chrome://version` in the affected browser.
+      placeholder: Chrome 158.0.8127.108 on macOS 14.6
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Affected project
+      description: The `owner/repo` that reproduces the problem, if it is public.
+      placeholder: sharkdp/bat
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you click, in which order, and what happened?
+      placeholder: |
+        1. Open the popup and add `owner/repo`.
+        2. Click the file name of the latest release.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: Errors from the popup or options page (right-click → Inspect → Console), if any.
+      render: text
+    validations:
+      required: false
