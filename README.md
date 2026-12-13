@@ -294,9 +294,9 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
   GitHub 官方的四个，并且固定到 commit SHA。版本号只在 manifest 中写一次，workflow 里没有任何版本常量。
 - `.github/dependabot.yml`：npm 与 GitHub Actions 每周检查更新，只开 PR，不自动合并。
 
-流水线已在远端实际运行：分支构建全部通过，`v1.0.0` 的 tag 构建通过并发布了 Release。之后界面与令牌
-改动尚未发版——要产出新的安装包，按发版清单升级 `manifest.json`、`package.json`、`CHANGELOG.md` 三处
-版本号，提交后推一个 `v<版本>` tag 即可（Release 会自动附上该版本的 zip）。
+流水线已在远端实际运行：分支与 `v1.0.0` 的 tag 构建通过并发布了 Release。发新版本时按清单升级
+`manifest.json`、`package.json`、`CHANGELOG.md` 三处版本号，提交后推一个 `v<版本>` tag 即可
+（Release 会自动附上该版本的 zip）。
 
 ## 贡献与安全问题
 
