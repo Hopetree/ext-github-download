@@ -76,9 +76,11 @@ export function ProjectCard({
             <span class="release-label">最新版本</span>
             <span class="release-tag">{latest.tag}</span>
             {latest.prerelease ? <span class="tag">预发布</span> : null}
-            <span class="muted">{formatDate(latest.publishedAt)}</span>
+            <span class="release-date muted">{formatDate(latest.publishedAt)}</span>
             {latestFetchedAt ? (
-              <span class="muted">· 更新于 {formatAge(latestFetchedAt, Date.now())}</span>
+              <span class="release-updated muted">
+                · 更新于 {formatAge(latestFetchedAt, Date.now())}
+              </span>
             ) : null}
           </p>
           {ui.latestError ? (

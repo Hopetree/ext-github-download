@@ -63,18 +63,36 @@ body {
 
 .release-line {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px 6px;
+  align-items: baseline;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .release-label {
+  flex: 0 0 auto;
   color: var(--muted);
 }
 
 .release-tag {
+  flex: 0 0 auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.release-date {
+  flex: 0 0 auto;
+}
+
+/* Only when a version is unusually long: keep the line single, cut the age instead. */
+.release-updated {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .targets {
