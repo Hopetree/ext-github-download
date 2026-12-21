@@ -1,20 +1,18 @@
 import type { TargetedMouseEvent } from 'preact';
-import { listDownloadTargets } from '../shared/github/download-targets';
 import type { DownloadTarget } from '../shared/github/download-targets';
 import type { ReleaseSummary } from '../shared/github/release-mapper';
-import type { RepoRef } from '../shared/github/repo-input';
 import { formatSize } from '../shared/ui/format';
 
 interface TargetListProps {
-  readonly repo: RepoRef;
+  /** The files to offer; already filtered by the project's pattern when it has one. */
+  readonly targets: readonly DownloadTarget[];
   readonly release: ReleaseSummary;
   readonly disabled: boolean;
   readonly onDownload: (target: DownloadTarget, release: ReleaseSummary) => void;
 }
 
-/** One download button per file a release offers. */
-export function TargetList({ repo, release, disabled, onDownload }: TargetListProps) {
-  const targets = listDownloadTargets(repo, release);
+/** One download button per file of a release that passed the project's filter. */
+export function TargetList({ targets, release, disabled, onDownload }: TargetListProps) {
   return (
     <ul class="targets">
       {targets.map((target) => (

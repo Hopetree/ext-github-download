@@ -36,11 +36,36 @@ body {
 }
 
 .project-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+}
+
+.project-row-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
-  padding: 8px 12px;
+}
+
+.pattern-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pattern-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.pattern-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
 }
 
 .project-row + .project-row {
@@ -50,4 +75,12 @@ body {
 .project-row a {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.options code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
 }

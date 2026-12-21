@@ -257,6 +257,7 @@ export function PopupApp() {
                 onDownload={(owner, _release, target) => void download(owner, target)}
                 onToggleVersions={(selected) => void toggleVersions(selected)}
                 onRefreshVersions={(selected) => void loadVersions(selected)}
+                onEditFilter={() => void openOptions()}
               />
             ))}
           </ul>

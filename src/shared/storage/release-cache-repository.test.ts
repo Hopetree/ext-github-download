@@ -100,6 +100,6 @@ describe('ReleaseCacheRepository', () => {
     const repository = new ReleaseCacheRepository(storage);
 
     expect(await repository.listEntries()).toEqual({});
-    expect(await storage.get(STORAGE_KEYS.releaseCache)).toEqual({ version: 1, entries: {} });
+    expect(await storage.get(STORAGE_KEYS.releaseCache)).toEqual({ version: 2, entries: {} });
   });
 });

@@ -1,7 +1,9 @@
 import type { TargetedMouseEvent } from 'preact';
 import type { DownloadTarget } from '../shared/github/download-targets';
+import { listDownloadTargets } from '../shared/github/download-targets';
 import type { ReleaseSummary } from '../shared/github/release-mapper';
 import { repoUrl } from '../shared/github/repo-input';
+import { selectTargets } from '../shared/github/target-pattern';
 import type { Project } from '../shared/storage/projects-repository';
 import { projectFullName, projectRepo } from '../shared/storage/projects-repository';
 import { ErrorNotice } from '../shared/ui/error-notice';
@@ -21,6 +23,8 @@ interface ProjectCardProps {
   readonly onDownload: (project: Project, release: ReleaseSummary, target: DownloadTarget) => void;
   readonly onToggleVersions: (project: Project) => void;
   readonly onRefreshVersions: (project: Project) => void;
+  /** Opens the options page, where the project's file-name pattern is edited. */
+  readonly onEditFilter: () => void;
 }
 
 export function ProjectCard({
@@ -33,9 +37,11 @@ export function ProjectCard({
   onDownload,
   onToggleVersions,
   onRefreshVersions,
+  onEditFilter,
 }: ProjectCardProps) {
   const repo = projectRepo(project);
   const busy = ui.downloading;
+  const selection = selectTargets(latest ? listDownloadTargets(repo, latest) : [], project.pattern);
 
   return (
     <li class="project">
@@ -86,12 +92,38 @@ export function ProjectCard({
           {ui.latestError ? (
             <ErrorNotice error={ui.latestError} note="下面显示的是上次获取到的数据。" />
           ) : null}
-          <TargetList
-            repo={repo}
-            release={latest}
-            disabled={busy}
-            onDownload={(target, release) => onDownload(project, release, target)}
-          />
+          {selection.invalid ? (
+            <p class="filter-line filter-invalid">
+              <span>匹配规则无效（{project.pattern}），已显示全部文件。</span>
+              <button type="button" class="link" onClick={onEditFilter}>
+                修改匹配规则
+              </button>
+            </p>
+          ) : selection.filter ? (
+            <p class="filter-line muted">
+              <span>
+                匹配 <code>{selection.filter.pattern}</code>：显示 {selection.targets.length}/
+                {selection.total} 个文件
+              </span>
+            </p>
+          ) : null}
+          {selection.targets.length > 0 ? (
+            <TargetList
+              targets={selection.targets}
+              release={latest}
+              disabled={busy}
+              onDownload={(target, release) => onDownload(project, release, target)}
+            />
+          ) : (
+            <p class="filter-empty muted">
+              <span>
+                没有匹配「{selection.filter?.pattern}」的文件（共 {selection.total} 个）。
+              </span>
+              <button type="button" class="link" onClick={onEditFilter}>
+                修改匹配规则
+              </button>
+            </p>
+          )}
         </div>
       ) : ui.latestError ? (
         <div class="release">
@@ -108,6 +140,7 @@ export function ProjectCard({
         <VersionList
           repo={repo}
           versions={versions}
+          pattern={project.pattern}
           disabled={busy}
           refreshing={ui.versions === 'loading'}
           onRefresh={() => onRefreshVersions(project)}

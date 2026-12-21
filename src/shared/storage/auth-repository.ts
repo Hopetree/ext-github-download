@@ -4,7 +4,7 @@ import { STORAGE_KEYS, STORAGE_SCHEMA_VERSION } from '../constants';
 import { AppError } from '../errors';
 import type { KeyValueStorage } from './key-value-storage';
 import { loadDocument, saveDocument } from './document-store';
-import type { DocumentDefinition } from './document-store';
+import type { DocumentDefinition, Migration } from './document-store';
 
 const TOKEN_MAX_LENGTH = 255;
 
@@ -23,11 +23,15 @@ export interface AuthState {
   readonly login: string | null;
 }
 
+/** The layout did not change between version 1 and 2; only the version number moves on. */
+const bumpFromVersion1: Migration = (previous) =>
+  typeof previous === 'object' && previous !== null ? { ...previous, version: 2 } : previous;
+
 const definition: DocumentDefinition<AuthDocument> = {
   key: STORAGE_KEYS.auth,
   schema: AuthDocumentSchema,
   createDefault: () => ({ version: STORAGE_SCHEMA_VERSION, token: null, login: null }),
-  migrations: {},
+  migrations: { 1: bumpFromVersion1 },
 };
 
 /**

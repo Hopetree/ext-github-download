@@ -26,7 +26,13 @@ describe('ProjectsRepository', () => {
 
     expect(first).toEqual({
       ok: true,
-      project: { id: 'id-1', owner: 'octocat', repo: 'Hello-World', addedAt: now().toISOString() },
+      project: {
+        id: 'id-1',
+        owner: 'octocat',
+        repo: 'Hello-World',
+        addedAt: now().toISOString(),
+        pattern: null,
+      },
     });
     expect((await repository.list()).map(projectFullName)).toEqual([
       'octocat/Hello-World',
@@ -113,7 +119,62 @@ describe('ProjectsRepository', () => {
     await storage.set('projects', { version: 1, items: 'not-a-list' });
 
     expect(await setup(storage).list()).toEqual([]);
-    expect(await storage.get('projects')).toEqual({ version: 1, items: [] });
+    expect(await storage.get('projects')).toEqual({ version: 2, items: [] });
+  });
+
+  it('sets, trims and clears the file-name pattern of a project', async () => {
+    const repository = setup();
+    const { project } = await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+
+    expect(await repository.setPattern(project.id, '  \\.zip$  ')).toBe(true);
+    expect((await repository.list())[0]?.pattern).toBe('\\.zip$');
+
+    expect(await repository.setPattern(project.id, '   ')).toBe(true);
+    expect((await repository.list())[0]?.pattern).toBeNull();
+
+    expect(await repository.setPattern(project.id, null)).toBe(true);
+    expect((await repository.list())[0]?.pattern).toBeNull();
+  });
+
+  it('rejects a pattern that is not a valid regular expression and keeps the stored one', async () => {
+    const storage = createMemoryKeyValueStorage();
+    const repository = setup(storage);
+    const { project } = await repository.add({ owner: 'octocat', repo: 'Hello-World' });
+    await repository.setPattern(project.id, '\\.zip$');
+
+    await expect(repository.setPattern(project.id, '(')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect((await repository.list())[0]?.pattern).toBe('\\.zip$');
+  });
+
+  it('reports an unknown project when setting a pattern', async () => {
+    expect(await setup().setPattern('missing', '\\.zip$')).toBe(false);
+  });
+
+  it('migrates version 1 projects by adding an empty pattern', async () => {
+    const storage = createMemoryKeyValueStorage();
+    await storage.set('projects', {
+      version: 1,
+      items: [{ id: 'id-1', owner: 'octocat', repo: 'Hello-World', addedAt: now().toISOString() }],
+    });
+    const repository = setup(storage);
+
+    expect(await repository.list()).toEqual([
+      {
+        id: 'id-1',
+        owner: 'octocat',
+        repo: 'Hello-World',
+        addedAt: now().toISOString(),
+        pattern: null,
+      },
+    ]);
+    // The migrated document is written in the current shape by the next change.
+    await repository.setPattern('id-1', '\\.zip$');
+    expect(await storage.get('projects')).toMatchObject({
+      version: 2,
+      items: [{ pattern: '\\.zip$' }],
+    });
   });
 
   it('propagates a storage failure instead of reporting an empty project list', async () => {
@@ -133,6 +194,7 @@ describe('project helpers', () => {
       owner: 'octocat',
       repo: 'Hello-World',
       addedAt: now().toISOString(),
+      pattern: null,
     };
 
     expect(projectFullName(project)).toBe('octocat/Hello-World');

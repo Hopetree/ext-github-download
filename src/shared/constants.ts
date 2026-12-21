@@ -13,8 +13,11 @@ export const RELEASES_PER_PAGE = 100;
 /** Unauthenticated GitHub REST API limit is 60 requests per hour, so requests time out early. */
 export const GITHUB_REQUEST_TIMEOUT_MS = 20_000;
 
-/** Every persisted document carries this version; see `document-store.ts` for the migration path. */
-export const STORAGE_SCHEMA_VERSION = 1;
+/**
+ * Every persisted document carries this version; see `document-store.ts` for the migration
+ * path. Version 2 added the per-project file-name pattern.
+ */
+export const STORAGE_SCHEMA_VERSION = 2;
 
 export const STORAGE_KEYS = {
   projects: 'projects',

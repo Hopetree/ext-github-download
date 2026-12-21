@@ -1,15 +1,19 @@
 import { useState } from 'preact/hooks';
 import { RELEASES_PER_PAGE } from '../shared/constants';
 import type { DownloadTarget } from '../shared/github/download-targets';
+import { listDownloadTargets } from '../shared/github/download-targets';
 import type { ReleaseSummary } from '../shared/github/release-mapper';
 import { repoUrl } from '../shared/github/repo-input';
 import type { RepoRef } from '../shared/github/repo-input';
+import { selectTargets } from '../shared/github/target-pattern';
 import { formatDate } from '../shared/ui/format';
 import { TargetList } from './target-list';
 
 interface VersionListProps {
   readonly repo: RepoRef;
   readonly versions: readonly ReleaseSummary[];
+  /** The project's file-name pattern; applied to every version. */
+  readonly pattern: string | null;
   readonly disabled: boolean;
   readonly refreshing: boolean;
   /** Asks GitHub for the newest list; the only way the stored list is updated. */
@@ -21,6 +25,7 @@ interface VersionListProps {
 export function VersionList({
   repo,
   versions,
+  pattern,
   disabled,
   refreshing,
   onRefresh,
@@ -54,6 +59,7 @@ export function VersionList({
         <ul class="version-list">
           {versions.map((version) => {
             const isOpen = expanded.has(version.id);
+            const selection = selectTargets(listDownloadTargets(repo, version), pattern);
             return (
               <li key={version.id} class="version">
                 <button
@@ -67,12 +73,18 @@ export function VersionList({
                   <span class="muted">{formatDate(version.publishedAt)}</span>
                 </button>
                 {isOpen ? (
-                  <TargetList
-                    repo={repo}
-                    release={version}
-                    disabled={disabled}
-                    onDownload={onDownload}
-                  />
+                  selection.targets.length > 0 ? (
+                    <TargetList
+                      targets={selection.targets}
+                      release={version}
+                      disabled={disabled}
+                      onDownload={onDownload}
+                    />
+                  ) : (
+                    <p class="filter-empty muted">
+                      没有匹配「{selection.filter?.pattern}」的文件（共 {selection.total} 个）。
+                    </p>
+                  )
                 ) : null}
               </li>
             );

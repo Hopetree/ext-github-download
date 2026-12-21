@@ -5,7 +5,7 @@ import type { CachedReleases } from '../github/release-cache';
 import { CachedReleasesSchema } from '../github/release-cache';
 import type { KeyValueStorage } from './key-value-storage';
 import { loadDocument, saveDocument } from './document-store';
-import type { DocumentDefinition } from './document-store';
+import type { DocumentDefinition, Migration } from './document-store';
 
 const ReleaseCacheEntrySchema = v.object({
   latest: v.optional(CachedReleasesSchema),
@@ -23,11 +23,15 @@ export type ReleaseCacheEntry = ReleaseCacheDocument['entries'][string];
 
 export type ReleaseCacheQuery = keyof ReleaseCacheEntry;
 
+/** The layout did not change between version 1 and 2; only the version number moves on. */
+const bumpFromVersion1: Migration = (previous) =>
+  typeof previous === 'object' && previous !== null ? { ...previous, version: 2 } : previous;
+
 const definition: DocumentDefinition<ReleaseCacheDocument> = {
   key: STORAGE_KEYS.releaseCache,
   schema: ReleaseCacheDocumentSchema,
   createDefault: () => ({ version: STORAGE_SCHEMA_VERSION, entries: {} }),
-  migrations: {},
+  migrations: { 1: bumpFromVersion1 },
 };
 
 /**

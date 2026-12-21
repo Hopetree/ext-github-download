@@ -3,6 +3,7 @@ import type { TargetedSubmitEvent } from 'preact';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import { repoKey, repoUrl } from '../shared/github/repo-input';
+import { validateTargetPattern } from '../shared/github/target-pattern';
 import type { Project } from '../shared/storage/projects-repository';
 import { projectFullName, projectRepo } from '../shared/storage/projects-repository';
 import { AddProjectForm } from '../shared/ui/add-project-form';
@@ -28,6 +29,10 @@ export function OptionsApp() {
   );
   const [tokenInput, setTokenInput] = useState('');
   const [savingToken, setSavingToken] = useState(false);
+  // Pattern inputs keep their text while typing; an entry disappears once it is saved.
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  const [patternErrors, setPatternErrors] = useState<Readonly<Record<string, string>>>({});
+  const [savingPatternId, setSavingPatternId] = useState<string | null>(null);
   const [notices, setNotices] = useState<readonly Notice[]>([]);
   const nextNoticeId = useRef(0);
 
@@ -108,6 +113,94 @@ export function OptionsApp() {
     }
   }, [pushNotice, reportError, services.auth]);
 
+  const setDraft = useCallback((id: string, value: string) => {
+    setDrafts((previous) => ({ ...previous, [id]: value }));
+  }, []);
+
+  const forgetDraft = useCallback((id: string) => {
+    setDrafts((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const setPatternError = useCallback((id: string, message: string | null) => {
+    setPatternErrors((previous) => {
+      const next = { ...previous };
+      if (message === null) {
+        delete next[id];
+      } else {
+        next[id] = message;
+      }
+      return next;
+    });
+  }, []);
+
+  const savePattern = useCallback(
+    async (event: TargetedSubmitEvent<HTMLFormElement>, project: Project) => {
+      event.preventDefault();
+      if (savingPatternId !== null) {
+        return;
+      }
+      const draft = drafts[project.id] ?? project.pattern ?? '';
+      const check = validateTargetPattern(draft);
+      if (!check.ok) {
+        setPatternError(project.id, check.message);
+        return;
+      }
+      setPatternError(project.id, null);
+      setSavingPatternId(project.id);
+      try {
+        const saved = await services.projects.setPattern(project.id, check.pattern);
+        if (!saved) {
+          return; // The project was removed meanwhile.
+        }
+        forgetDraft(project.id);
+        pushNotice({
+          kind: 'info',
+          text:
+            check.pattern === null
+              ? `已清除 ${projectFullName(project)} 的匹配规则。`
+              : `已保存 ${projectFullName(project)} 的匹配规则：${check.pattern}`,
+        });
+      } catch (error) {
+        reportError(error);
+      } finally {
+        setSavingPatternId(null);
+      }
+    },
+    [
+      drafts,
+      forgetDraft,
+      pushNotice,
+      reportError,
+      savingPatternId,
+      services.projects,
+      setPatternError,
+    ],
+  );
+
+  const clearPattern = useCallback(
+    async (project: Project) => {
+      if (savingPatternId !== null) {
+        return;
+      }
+      setPatternError(project.id, null);
+      setSavingPatternId(project.id);
+      try {
+        await services.projects.setPattern(project.id, null);
+        forgetDraft(project.id);
+        pushNotice({ kind: 'info', text: `已清除 ${projectFullName(project)} 的匹配规则。` });
+      } catch (error) {
+        reportError(error);
+      } finally {
+        setSavingPatternId(null);
+      }
+    },
+    [forgetDraft, pushNotice, reportError, savingPatternId, services.projects, setPatternError],
+  );
+
   return (
     <main class="options">
       <h1>ext-github-download</h1>
@@ -128,28 +221,77 @@ export function OptionsApp() {
 
       <section class="panel">
         <h2>项目</h2>
+        <p class="muted">
+          每个项目可以填一个「匹配规则」（不区分大小写的正则），只显示文件名匹配的发布文件，例如
+          <code>\.zip$</code> 只保留 zip 包；留空显示全部文件。规则同时作用于最新版本和版本选择器。
+        </p>
         {projects.error ? <ErrorNotice error={projects.error} /> : null}
         {projects.value ? (
           projects.value.length === 0 ? (
             <p class="muted">还没有项目。在下面添加一个 GitHub 仓库即可开始。</p>
           ) : (
             <ul class="project-table">
-              {projects.value.map((project) => (
-                <li key={project.id} class="project-row">
-                  <a href={repoUrl(projectRepo(project))} target="_blank" rel="noopener noreferrer">
-                    {projectFullName(project)}
-                  </a>
-                  <span class="muted">添加于 {formatDate(project.addedAt)}</span>
-                  <button
-                    type="button"
-                    class="danger-link"
-                    aria-label={`移除 ${projectFullName(project)}`}
-                    onClick={() => void removeProject(project)}
-                  >
-                    移除
-                  </button>
-                </li>
-              ))}
+              {projects.value.map((project) => {
+                const draft = drafts[project.id] ?? project.pattern ?? '';
+                const saving = savingPatternId === project.id;
+                return (
+                  <li key={project.id} class="project-row">
+                    <div class="project-row-head">
+                      <a
+                        href={repoUrl(projectRepo(project))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {projectFullName(project)}
+                      </a>
+                      <span class="muted">添加于 {formatDate(project.addedAt)}</span>
+                      <button
+                        type="button"
+                        class="danger-link"
+                        aria-label={`移除 ${projectFullName(project)}`}
+                        onClick={() => void removeProject(project)}
+                      >
+                        移除
+                      </button>
+                    </div>
+                    <form
+                      class="pattern-form"
+                      onSubmit={(event) => void savePattern(event, project)}
+                    >
+                      <label class="visually-hidden" for={`pattern-${project.id}`}>
+                        文件名匹配正则（{projectFullName(project)}）
+                      </label>
+                      <input
+                        id={`pattern-${project.id}`}
+                        class="pattern-input"
+                        value={draft}
+                        onInput={(event) => setDraft(project.id, event.currentTarget.value)}
+                        placeholder="文件名匹配正则，如 \.zip$（留空显示全部文件）"
+                        autocomplete="off"
+                        spellcheck={false}
+                      />
+                      <button type="submit" class="link" disabled={saving}>
+                        {saving ? '保存中…' : '保存规则'}
+                      </button>
+                      {project.pattern ? (
+                        <button
+                          type="button"
+                          class="link"
+                          disabled={saving}
+                          onClick={() => void clearPattern(project)}
+                        >
+                          清除
+                        </button>
+                      ) : null}
+                    </form>
+                    {patternErrors[project.id] ? (
+                      <p class="pattern-error" role="alert">
+                        {patternErrors[project.id]}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )
         ) : projects.error ? null : (

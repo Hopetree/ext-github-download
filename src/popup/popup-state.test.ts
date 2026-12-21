@@ -25,6 +25,7 @@ const project = (id: string, owner: string, repo: string): Project => ({
   owner,
   repo,
   addedAt: '2026-05-01T00:00:00.000Z',
+  pattern: null,
 });
 
 const cached = (fetchedAgoMs: number, releases: ReleaseSummary[]): CachedReleases => ({

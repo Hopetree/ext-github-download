@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { STORAGE_SCHEMA_VERSION } from '../constants';
 import { AppError } from '../errors';
 import { createMemoryKeyValueStorage } from '../../testing/memory-key-value-storage';
 import { decodeDocument, loadDocument, saveDocument } from './document-store';
@@ -134,16 +135,18 @@ describe('decodeDocument', () => {
   it('defaults to the schema version the application is built with', () => {
     const live: DocumentDefinition<Greeting> = {
       key: 'greeting',
-      schema: v.object({ version: v.literal(1), text: v.string() }),
-      createDefault: () => ({ version: 1, text: 'live' }),
+      schema: v.object({ version: v.literal(STORAGE_SCHEMA_VERSION), text: v.string() }),
+      createDefault: () => ({ version: STORAGE_SCHEMA_VERSION, text: 'live' }),
       migrations: {},
     };
 
-    expect(decodeDocument({ version: 1, text: 'ok' }, live)).toEqual({
-      value: { version: 1, text: 'ok' },
+    expect(decodeDocument({ version: STORAGE_SCHEMA_VERSION, text: 'ok' }, live)).toEqual({
+      value: { version: STORAGE_SCHEMA_VERSION, text: 'ok' },
       recovered: false,
     });
-    expect(decodeDocument({ version: 2, text: 'future' }, live).recovered).toBe(true);
+    expect(
+      decodeDocument({ version: STORAGE_SCHEMA_VERSION + 1, text: 'future' }, live).recovered,
+    ).toBe(true);
   });
 });
 

@@ -61,7 +61,7 @@ describe('AuthRepository', () => {
 
     expect(await new AuthRepository(storage).get()).toEqual({ token: null, login: null });
     expect(await storage.get(STORAGE_KEYS.auth)).toEqual({
-      version: 1,
+      version: 2,
       token: null,
       login: null,
     });
