@@ -136,15 +136,6 @@ body {
   line-height: 1.5;
 }
 
-.filter-line code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .filter-invalid {
   color: var(--danger);
 }

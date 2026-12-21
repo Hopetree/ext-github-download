@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ext-github-download",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "集中管理 GitHub 项目并一键在新标签页下载 Release 包的 Manifest V3 浏览器扩展。",
   "minimum_chrome_version": "102",
   "icons": {

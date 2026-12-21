@@ -99,13 +99,6 @@ export function ProjectCard({
                 修改匹配规则
               </button>
             </p>
-          ) : selection.filter ? (
-            <p class="filter-line muted">
-              <span>
-                匹配 <code>{selection.filter.pattern}</code>：显示 {selection.targets.length}/
-                {selection.total} 个文件
-              </span>
-            </p>
           ) : null}
           {selection.targets.length > 0 ? (
             <TargetList
