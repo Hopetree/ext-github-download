@@ -3,6 +3,12 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
+## [1.4.4] - 2026-12-27
+
+### 修复
+
+- 统一选项页 DataRoost 配置表单中文本输入框与自定义下拉触发器的高度为 42px。
+
 ## [1.4.3] - 2026-12-27
 
 ### 变更

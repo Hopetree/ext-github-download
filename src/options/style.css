@@ -251,6 +251,11 @@ button.drag-handle:hover:not(:disabled) {
   grid-column: 1 / -1;
 }
 
+.sync-form input {
+  height: 42px;
+  padding: 0 10px;
+}
+
 .sync-field input[readonly] {
   color: var(--muted);
   background: var(--surface);

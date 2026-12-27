@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GitHub Releases 下载",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "集中管理 GitHub 项目并一键在新标签页下载 Release 包的 Manifest V3 浏览器扩展。",
   "minimum_chrome_version": "102",
   "permissions": ["storage", "alarms"],
