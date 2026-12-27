@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'preact/hooks';
-import type { TargetedSubmitEvent } from 'preact';
+import type { TargetedDragEvent, TargetedSubmitEvent } from 'preact';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import { repoKey, repoUrl } from '../shared/github/repo-input';
@@ -13,8 +13,16 @@ import { formatDate } from '../shared/ui/format';
 import type { Notice } from '../shared/ui/notice';
 import { useServices } from '../shared/ui/services';
 import { useStored } from '../shared/ui/use-stored';
+import { dropDestinationIndex } from './project-order';
+import type { DropPlacement } from './project-order';
+import { DataRoostSyncPanel } from './sync-panel';
 
 const KEPT_NOTICES = 3;
+
+function dropPlacement(event: TargetedDragEvent<HTMLLIElement>): DropPlacement {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+}
 
 /** Project management: the popup only adds and downloads, removing lives here. */
 export function OptionsApp() {
@@ -33,6 +41,11 @@ export function OptionsApp() {
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   const [patternErrors, setPatternErrors] = useState<Readonly<Record<string, string>>>({});
   const [savingPatternId, setSavingPatternId] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    readonly id: string;
+    readonly placement: DropPlacement;
+  } | null>(null);
   const [notices, setNotices] = useState<readonly Notice[]>([]);
   const nextNoticeId = useRef(0);
 
@@ -71,6 +84,22 @@ export function OptionsApp() {
       }
     },
     [pushNotice, reportError, services.projects, services.releaseCache],
+  );
+
+  const finishDrag = useCallback(() => {
+    setDraggedId(null);
+    setDropTarget(null);
+  }, []);
+
+  const moveProject = useCallback(
+    async (id: string, toIndex: number) => {
+      try {
+        await services.projects.move(id, toIndex);
+      } catch (error) {
+        reportError(error);
+      }
+    },
+    [reportError, services.projects],
   );
 
   const saveToken = useCallback(
@@ -203,7 +232,7 @@ export function OptionsApp() {
 
   return (
     <main class="options">
-      <h1>ext-github-download</h1>
+      <h1>GitHub Releases 下载</h1>
       <p class="muted">
         集中管理 GitHub 项目，并在弹窗中一键下载最新或指定版本的 Release 包（在新标签页中下载）。
       </p>
@@ -222,6 +251,7 @@ export function OptionsApp() {
       <section class="panel">
         <h2>项目</h2>
         <p class="muted">
+          拖动项目左侧的手柄（或聚焦手柄后按 ↑ / ↓）可以调整顺序，弹窗中也会按这个顺序显示。
           每个项目可以填一个「匹配规则」（不区分大小写的正则），只显示文件名匹配的发布文件，例如
           <code>\.zip$</code> 只保留 zip 包；留空显示全部文件。规则同时作用于最新版本和版本选择器。
         </p>
@@ -231,12 +261,85 @@ export function OptionsApp() {
             <p class="muted">还没有项目。在下面添加一个 GitHub 仓库即可开始。</p>
           ) : (
             <ul class="project-table">
-              {projects.value.map((project) => {
+              {projects.value.map((project, index, list) => {
                 const draft = drafts[project.id] ?? project.pattern ?? '';
                 const saving = savingPatternId === project.id;
+                const placement = dropTarget?.id === project.id ? dropTarget.placement : null;
+                const rowClass = [
+                  'project-row',
+                  draggedId === project.id ? 'project-row-dragging' : '',
+                  placement ? `project-row-drop-${placement}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
                 return (
-                  <li key={project.id} class="project-row">
+                  <li
+                    key={project.id}
+                    class={rowClass}
+                    onDragOver={(event) => {
+                      if (draggedId === null) {
+                        return;
+                      }
+                      if (draggedId === project.id) {
+                        if (dropTarget !== null) {
+                          setDropTarget(null);
+                        }
+                        return;
+                      }
+                      event.preventDefault();
+                      if (event.dataTransfer) {
+                        event.dataTransfer.dropEffect = 'move';
+                      }
+                      const nextPlacement = dropPlacement(event);
+                      if (dropTarget?.id !== project.id || dropTarget.placement !== nextPlacement) {
+                        setDropTarget({ id: project.id, placement: nextPlacement });
+                      }
+                    }}
+                    onDrop={(event) => {
+                      if (draggedId === null || draggedId === project.id) {
+                        finishDrag();
+                        return;
+                      }
+                      event.preventDefault();
+                      const destination = dropDestinationIndex(
+                        list,
+                        draggedId,
+                        project.id,
+                        dropPlacement(event),
+                      );
+                      finishDrag();
+                      if (destination !== null) {
+                        void moveProject(draggedId, destination);
+                      }
+                    }}
+                  >
                     <div class="project-row-head">
+                      <button
+                        type="button"
+                        class="drag-handle"
+                        draggable
+                        title="拖动排序，或使用上下方向键移动"
+                        aria-label={`排序 ${projectFullName(project)}（拖动或按上下方向键）`}
+                        onDragStart={(event) => {
+                          event.dataTransfer?.setData('text/plain', project.id);
+                          if (event.dataTransfer) {
+                            event.dataTransfer.effectAllowed = 'move';
+                          }
+                          setDraggedId(project.id);
+                        }}
+                        onDragEnd={finishDrag}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ArrowUp') {
+                            event.preventDefault();
+                            void moveProject(project.id, index - 1);
+                          } else if (event.key === 'ArrowDown') {
+                            event.preventDefault();
+                            void moveProject(project.id, index + 1);
+                          }
+                        }}
+                      >
+                        ⠿
+                      </button>
                       <a
                         href={repoUrl(projectRepo(project))}
                         target="_blank"
@@ -299,6 +402,8 @@ export function OptionsApp() {
         )}
         <AddProjectForm onAdded={() => undefined} />
       </section>
+
+      <DataRoostSyncPanel />
 
       <section class="panel">
         <h2>GitHub 令牌（可选）</h2>

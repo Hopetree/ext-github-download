@@ -3,7 +3,22 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
-## [Unreleased]
+## [1.3.0] - 2026-12-27
+
+### 新增
+
+- 选项页支持拖动项目左侧手柄调整顺序（也可聚焦手柄后按 ↑ / ↓），顺序保存在本地并同步到弹窗的项目列表。
+- 接入 DataRoost 数据同步：新增后台 Service Worker（`src/background/index.ts`）与本地打包的
+  `vendor/dataroost-sync.esm.js`，在选项页配置 Token、doc 集合名与同步间隔后，通过 `chrome.alarms` 与业务变更防抖
+  双向同步项目列表；支持首次接入显式选择合并/以服务器为准、离线 outbox、冲突副本展示与 401 重新配置提示。
+  同步只上传项目列表，不上传 GitHub 令牌与 Release 缓存。manifest 新增 `alarms` 权限与
+  `http://127.0.0.1:8654/*` host 权限；同步状态只在选项页以紧凑标签显示，弹窗前台不展示，同步失败不影响正常功能。
+
+### 变更
+
+- 扩展显示名称改为「GitHub Releases 下载」（浏览器扩展列表、工具栏提示、弹窗与选项页标题）；项目名
+  `ext-github-download` 仍用于仓库、npm 包与发布 zip 文件名；`check:metadata` 不再要求 manifest 名与
+  项目目录名一致。
 
 ## [1.2.1] - 2026-12-21
 

@@ -3,8 +3,9 @@
 [![CI](https://github.com/Hopetree/ext-github-download/actions/workflows/ci.yml/badge.svg)](https://github.com/Hopetree/ext-github-download/actions/workflows/ci.yml)
 
 集中管理一组 GitHub 项目，在弹窗里一键**在新标签页中下载**最新（或指定版本）的 Release 包。
+扩展显示名称为 **GitHub Releases 下载**，项目名为 `ext-github-download`。
 
-MIT 许可 · 可选配置只读 GitHub 令牌 · 只申请 `storage` 一个权限 · 不发送遥测 · 无远程代码。
+MIT 许可 · 可选配置只读 GitHub 令牌 · 可选接入 DataRoost 同步项目列表 · 不发送遥测 · 无远程代码。
 
 ## 功能
 
@@ -25,7 +26,10 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 只申请 `storage` 一个权�
   （`<repo>-<tag>.zip`）也参与匹配；留空显示全部。卡片在正常状态下只显示匹配到的文件，不加任何筛选提示；
   没有命中时显示「没有匹配「…」的文件（共 N 个）」并给出修改入口；规则无效时不会被保存，历史数据里的无效
   规则会显示全部文件并提示修改。
-- 选项页管理项目列表（添加、移除、匹配规则）并配置令牌；移除项目时同时清理它的版本缓存。
+- 选项页管理项目列表（添加、移除、拖动排序、匹配规则）并配置令牌；项目顺序会同步到弹窗，移除项目时同时清理它的版本缓存。
+- **可选接入 DataRoost 同步**：在选项页填写 DataRoost Token 与 doc 集合名后，由后台 Service Worker 通过
+  `chrome.alarms` 定时把项目列表（仓库、顺序与匹配规则）双向同步到 DataRoost；GitHub 令牌与 Release 缓存不会上传。
+  首次接入遇到两侧都有数据时会要求显式选择合并或以服务器为准，冲突会生成并提示冲突副本。
 
 不做的事：不跟踪下载进度、不管理下载历史、不同步、不登录 GitHub、不发布到任何浏览器商店。
 
@@ -52,7 +56,8 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 只申请 `storage` 一个权�
 5. 每个项目卡片右上角的「刷新」只重新查询该项目；弹窗顶部的「刷新全部」依次刷新所有项目。
 6. 想避免匿名额度（或访问你有权限的私有仓库）：进「管理项目」→「GitHub 令牌」，粘贴一个只读的
    fine-grained token，点「保存并验证」，页面会显示验证到的登录名；随时可以「清除令牌」。
-7. 移除项目、查看数据说明：点弹窗右上角「管理项目」进入选项页。
+7. 移除或调整项目顺序、查看数据说明：点弹窗右上角「管理项目」进入选项页，拖动项目左侧手柄（或聚焦手柄后按 ↑ / ↓）即可排序。
+8. 需要多设备同步项目列表时，在选项页「DataRoost 同步」中填写客户端 Token 并保存配置（见下文「DataRoost 同步」）。
 
 ## 开发
 
@@ -61,18 +66,18 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 只申请 `storage` 一个权�
 
 ### 常用脚本
 
-| 命令                                      | 作用                                                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------- |
-| `npm ci`                                  | 按锁文件安装依赖（CI 与本地一致）                                                     |
-| `npm run watch`                           | 开发构建并监听文件变化                                                                |
-| `npm run build`                           | 生产构建并自检 `dist/`（检查 manifest 引用、CSP、权限、远程代码等）                   |
-| `npm run typecheck`                       | `tsc --noEmit`，覆盖应用代码与构建脚本                                                |
-| `npm run lint`                            | ESLint（类型感知规则），要求零警告                                                    |
-| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                                                  |
-| `npm test` / `npm run test:watch`         | Vitest 单测（运行一次 / 监听）                                                        |
-| `npm run zip`                             | 打包 `dist/` 为 `artifacts/ext-github-download-v<版本>.zip`                           |
-| `npm run check:metadata`                  | 校验项目名与版本在目录名、`package.json`、manifest、README、CHANGELOG 与 tag 之间一致 |
-| `npm run check:dist`                      | 单独运行产物自检（`build` 已包含）                                                    |
+| 命令                                      | 作用                                                                                         |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm ci`                                  | 按锁文件安装依赖（CI 与本地一致）                                                            |
+| `npm run watch`                           | 开发构建并监听文件变化                                                                       |
+| `npm run build`                           | 生产构建并自检 `dist/`（检查 manifest 引用、CSP、权限、远程代码等）                          |
+| `npm run typecheck`                       | `tsc --noEmit`，覆盖应用代码与构建脚本                                                       |
+| `npm run lint`                            | ESLint（类型感知规则），要求零警告                                                           |
+| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                                                         |
+| `npm test` / `npm run test:watch`         | Vitest 单测（运行一次 / 监听）                                                               |
+| `npm run zip`                             | 打包 `dist/` 为 `artifacts/ext-github-download-v<版本>.zip`                                  |
+| `npm run check:metadata`                  | 校验项目名、manifest 显示名与版本在目录名、`package.json`、README、CHANGELOG 与 tag 之间一致 |
+| `npm run check:dist`                      | 单独运行产物自检（`build` 已包含）                                                           |
 
 ### 开发流程（watch + 手动重载）
 
@@ -86,7 +91,7 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 只申请 `storage` 一个权�
 以下步骤在真实 Chrome 中实际执行过（结果见交付报告）：
 
 1. 加载 `dist/`：扩展状态为已启用，无 manifest 错误、运行时错误与安装警告；弹窗以两列卡片展示。
-2. 首次打开弹窗显示空状态；`chrome://extensions` 的详情页里权限只有「存储」。
+2. 首次打开弹窗显示空状态；`chrome://extensions` 的详情页里权限只有「存储」与「闹钟」，以及默认 DataRoost 地址 `http://127.0.0.1:8654/*` 的主机权限。
 3. 连续添加 `sharkdp/bat`、`https://github.com/lukeed/clsx/releases`、`octocat/Hello-World`：三个项目
    都在两列列表里；前两个显示最新版本与文件，`Hello-World` 显示「未找到该仓库，或它还没有正式发布的版本」。
 4. 输入 `hello` 提示需要 `owner/repo`；再输入一次 `sharkdp/bat` 提示「已经在列表中」，都不新增项目。
@@ -174,14 +179,17 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 │   ├── manifest.json           manifest 单一事实来源
 │   └── icons/icon-16|32|48|128.png
 ├── popup.html, options.html    两个页面的 HTML 入口
+├── vendor/                     随扩展本地打包的第三方/上游 SDK（dataroost-sync.esm.js）
 ├── src/
-│   ├── popup/                  弹窗：项目卡片、文件列表、版本选择器、视图状态
-│   ├── options/                选项页：项目列表、添加与移除
+│   ├── background/             MV3 Service Worker：DataRoost 同步唯一入口、alarm、消息协议
+│   ├── popup/                  弹窗：项目卡片、文件列表、版本选择器、视图状态（不展示 DataRoost 状态）
+│   ├── options/                选项页：项目列表、DataRoost 配置与初始化、GitHub 令牌
 │   └── shared/
 │       ├── constants.ts        常量：API 版本、分页大小、存储键
 │       ├── errors.ts           稳定的错误码与 AppError
 │       ├── github/             GitHub 客户端与纯逻辑：输入解析、响应映射、文件列表、版本决策、错误分类、新标签页下载
 │       ├── storage/            存储适配、版本化文档与迁移、项目与版本缓存仓库
+│       ├── sync/               DataRoost 配置、状态类型、错误文案与后台消息客户端
 │       └── ui/                 两个页面共用的组件、错误文案、样式
 ├── scripts/                    构建期校验：元数据一致性、dist 规则、确定性 zip
 ├── .github/                    CI、dependabot、issue 与 PR 模板
@@ -189,25 +197,50 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 └── LICENSE, README.md, CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, THIRD_PARTY_NOTICES.md
 ```
 
-职责边界：权限与浏览器 API 只在 `shared/github/download-tab.ts`、`shared/storage/key-value-storage.ts`
-与两个页面的入口处出现；其余模块只做纯计算，便于单测。
+职责边界：浏览器 API 只在 `src/background/index.ts`、`shared/github/download-tab.ts`、
+`shared/storage/key-value-storage.ts`、`shared/sync/client.ts` 与两个页面的入口处出现；其余模块只做纯计算，便于单测。
 
 ## 权限
 
-| 权限      | 类型 | 谁在用       | 为什么必须                                                                                                                                              |
-| --------- | ---- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage` | 必需 | 弹窗、选项页 | 保存项目列表与版本缓存。Chrome 158 实测：未声明该权限时 `chrome.storage` 是 `undefined`，调用会抛错。它不是商店里会弹出警告的权限，安装时没有权限提示。 |
+| 权限                      | 类型 | 谁在用              | 为什么必须                                                                                                           |
+| ------------------------- | ---- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `storage`                 | 必需 | 弹窗、选项页、后台  | 保存项目列表、版本缓存、DataRoost 配置/同步状态与 SDK 状态；`chrome.storage` 需该权限才可用。                        |
+| `alarms`                  | 必需 | 后台 Service Worker | 用 `chrome.alarms` 执行 DataRoost 周期同步（最小 0.5 分钟）；不使用 `setInterval`，Service Worker 被回收后仍可恢复。 |
+| `http://127.0.0.1:8654/*` | host | 后台 Service Worker | 仅允许访问默认 DataRoost 同步 API 来源，用于 `/api/v1/*` 同步请求；不申请其他 host 权限，也不访问管理 API。          |
 
 没有申请的权限及原因：
 
-- **host 权限**：不需要。GitHub REST API 允许任意来源的跨域请求（响应带 `Access-Control-Allow-Origin: *`，
+- **GitHub host 权限**：不需要。GitHub REST API 允许任意来源的跨域请求（响应带 `Access-Control-Allow-Origin: *`，
   预检允许 `If-None-Match` 与 `X-GitHub-Api-Version`，均在 Chrome 158 实测）。
 - **`tabs`**：不需要。`chrome.tabs.create` 在不申请 `tabs` 权限时也可用（实测），本扩展也不读取标签页内容。
 - **`downloads`**：不需要。下载由浏览器在新标签页中完成，扩展不跟踪进度（按需求确认后的范围）。
 
+## DataRoost 同步
+
+DataRoost 同步在后台 Service Worker 中进行，选项页只通过 `chrome.runtime.sendMessage` 读取状态或提交操作，
+不会各自创建同步客户端。同步只承载项目列表这一项业务数据（doc 集合中的 `projects` 记录），不包含 GitHub 令牌、
+Release 缓存或 DataRoost 连接配置本身。DataRoost 是可选功能：同步失败/不可用不会在弹窗或选项页弹出错误信息，
+也不影响项目列表与下载；选项页只显示紧凑的同步状态标签（如「已同步」），弹窗前台不展示同步状态。
+
+1. 在 DataRoost 管理台 `http://127.0.0.1:8654/admin/` 创建 `doc` 集合（默认
+   `ext.github-releases-download.projects`），并在「客户端」创建类型为「浏览器扩展」的 Token（`dr_...`），
+   建议只允许该集合。集合名符合 `^[a-z0-9][a-z0-9._-]{0,63}$`，模式创建后不可修改。
+2. 在扩展选项页「DataRoost 同步」填写集合名、同步间隔（0.5–60 分钟）与 Token 后点击「保存并连接」。
+   配置保存在 `chrome.storage.local` 的 `github-releases-download:dataroost-config`（含 Token，仅本扩展可读），
+   同步状态摘要保存在 `github-releases-download:dataroost-status`（不含 Token）。
+3. 保存后后台会连接并初始化：仅一侧有项目数据时自动合并；本地与服务器都已有数据时状态变为「待初始化」，必须在选项页显式选择
+   「合并（推荐）」或「以服务器为准」（后者会二次确认并说明丢弃本地项目列表与未推送修改）。
+4. 后台按 `chrome.alarms` 周期同步，并在扩展安装/浏览器启动、项目列表本地变更（防抖）与手动「立即同步」时触发。
+   离线时本地修改仍先写入并通过 SDK outbox 保留，恢复连接后补推；`doc` 冲突会生成 `~conflict~` 副本记录并在页面提示。
+   Token 无效/过期/被吊销（401）时页面提示重新填写 Token 并清空缓存的客户端。
+5. 默认只授权访问 `http://127.0.0.1:8654/*`；如需其他地址，需要修改 manifest 的 `host_permissions` 并重新加载扩展。
+6. SDK 打包自 `~/Documents/Develop/opencode/dataroost/server/dataroost/web/sdk/dataroost-sync.esm.js`，位于
+   `vendor/dataroost-sync.esm.js`（随扩展本地打包，不远程加载）。
+
 ## 数据与迁移
 
-只使用 `chrome.storage.local`，三个键，都带 `version` 字段：
+只使用 `chrome.storage.local`：项目/缓存/令牌三个业务键都带 `version` 字段；DataRoost 接入另有配置、状态摘要与
+SDK 保留状态三个键：
 
 ```jsonc
 // projects（pattern 为 null 表示显示全部文件；非空时是不区分大小写的正则，最长 200 字符）
@@ -222,6 +255,19 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 
 // auth（可选；未配置时 token 与 login 均为 null）
 { "version": 2, "token": "github_pat_…", "login": "Hopetree" }
+
+// github-releases-download:dataroost-config（独立配置键；含 DataRoost Token，不上传到任何地方）
+{ "baseUrl": "http://127.0.0.1:8654", "token": "dr_…",
+  "collection": "ext.github-releases-download.projects", "intervalMinutes": 5 }
+
+// github-releases-download:dataroost-status（不含 Token 的状态摘要）
+{ "state": "synced", "lastSyncAt": "2026-12-27T…", "lastTrigger": "timer",
+  "lastSummary": { "pulled": 1, "pushed": 1, "conflicts": 0, "resynced": false },
+  "stats": { "initialized": true, "recordCount": 1, "tombstoneCount": 0,
+    "pendingCount": 0, "failedCount": 0, "cursorSince": 12 },
+  "lastError": null, "conflictCopies": [], "lastConflict": null, "updatedAt": "…" }
+
+// dataroost:github-releases-download:state（SDK 保留状态：records / outbox / cursors / meta）
 ```
 
 缓存没有过期时间：数据会一直显示，直到你点「刷新」「刷新全部」或「刷新版本列表」。令牌以明文保存在这份
@@ -256,19 +302,24 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 
 ## 假设
 
-1. 项目名就是当前目录名 `ext-github-download`，同时也是 manifest 名与 npm 包名（18 个字符，超过
-   `short_name` 的 12 字符上限，因此不设置 `short_name`）。
+1. 项目名是当前目录名 `ext-github-download`，npm 包名与发布 zip 文件名沿用项目名；manifest 的 `name`
+   是扩展显示名称「GitHub Releases 下载」（18 个字符，超过 `short_name` 的 12 字符上限，因此不设置
+   `short_name`）。
 2. 「最新版本」指 GitHub `GET /repos/{owner}/{repo}/releases/latest` 返回的发布（GitHub 标记的 latest），
    draft 不显示；版本选择器显示最近 100 个已发布版本。
 3. 可下载内容 = 发布中的全部 asset；发布没有 asset 时，提供 GitHub 生成的源码 zip / tar.gz。
 4. 「下载」= 在新标签页中打开下载地址，由浏览器完成；扩展不跟踪进度、不读写本地文件。
-5. 项目去重忽略大小写；移除项目放在选项页，避免弹窗误删。
+5. 项目去重忽略大小写；项目顺序由选项页的拖动排序决定并保存在项目列表中；移除项目放在选项页，避免弹窗误删。
 6. 数据保存后一直显示，直到你点「刷新」「刷新全部」或「刷新版本列表」；没有后台自动刷新，也没有 TTL。
 7. 令牌是可选的：配置后以该令牌的身份请求，未配置则匿名请求；扩展不会自动在两者之间降级。
 8. 下载使用当前显示的数据，不在点击时重新向 GitHub 确认。
 9. 匹配规则只匹配**文件名**（按钮上的文字，源码包为 `<repo>-<tag>.zip` / `.tar.gz`），不匹配版本号、不匹配
    发布说明；不区分大小写，不支持内联标志（如 `(?i)`），最长 200 字符；留空即不筛选。
 10. 界面与文档使用中文；仅支持桌面 Chromium 系浏览器。
+11. DataRoost 同步使用 `doc` 集合中的单条 `projects` 记录承载整份项目文档（与本地 `projects` 键同构），
+    保持项目顺序与匹配规则；多端同时修改同一记录时按 SDK 约定生成 `<id>~conflict~…` 冲突副本并提示。
+12. DataRoost 服务地址固定为默认来源 `http://127.0.0.1:8654`（与 `host_permissions` 一致）；同步间隔
+    0.5–60 分钟，由后台 `chrome.alarms` 驱动。GitHub 令牌与 Release 缓存不参与同步。
 
 ## 待确认与已知限制
 
@@ -281,6 +332,9 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 3. **图标**是从 `assets/icon.svg` 生成的功能性图标，是否需要换成正式设计。
 4. **仅构建期传递依赖的许可证**（`lightningcss` MPL-2.0、`minimatch` BlueOak-1.0.0）不在允许清单内，
    它们不会进入扩展产物；如果需要严格到「依赖树里也不能出现」，需要换构建/工具版本，请确认。
+5. **DataRoost 真实 Chrome 联调**：后台同步逻辑已用构建产物与临时真实 DataRoost 实例（隔离临时数据目录）验证
+   首次合并、策略待确认、本地变更推送、远端拉取、离线 outbox、冲突副本、周期 alarm 与断开清理；仍需要在真实
+   Chrome 加载 `dist/` 并配置管理员创建的正式 Token，完成页面交互、断网 UI 与 401 重新配置的浏览器实测。
 
 **已知限制**
 
@@ -293,7 +347,8 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 - 下载完成后由浏览器显示下载项；扩展不显示进度，也不提供取消入口。
 - 匹配规则是你自己写的正则，在文件名的长度（≤ 255 字符）上执行；请不要写 `(a+)+$` 这类嵌套量词，
   否则遇到长文件名时弹窗可能长时间无响应（浏览器无法中断正则匹配）。
-- 扩展没有后台脚本与内容脚本：所有工作都在弹窗/选项页内完成，页面关闭即停止。
+- 扩展没有内容脚本；GitHub 请求与下载都在弹窗/选项页内完成，页面关闭即停止。后台 Service Worker 只在配置 DataRoost 后用于项目列表同步与 alarm 调度。
+- DataRoost Token 与 GitHub 令牌一样以明文保存在 `chrome.storage.local` 的独立配置项中（仅本扩展可读），请使用独立、可随时吊销的 Token，不要授予多余集合权限。
 - 同一浏览器的两个扩展页面若在同一瞬间写入同一份数据，后写的赢（Chrome 没有跨上下文事务）；单页面内的
   写入已串行化，实际触发需要毫秒级的同时操作。
 

@@ -1,15 +1,17 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { artifactFileName, createExtensionZip } from './lib/artifact.ts';
 import { readDirectoryTree } from './lib/dist-files.ts';
 import { findDistProblems } from './lib/dist-rules.ts';
 
 /**
- * Packages the build output as `artifacts/<project name>-v<version>.zip`. Name and version
- * are read from the manifest inside `dist/`, the single source of truth. The build output is
- * checked first, so a broken package is never produced.
+ * Packages the build output as `artifacts/<project name>-v<version>.zip`. The project name
+ * is the directory name; the version is read from the manifest inside `dist/`, the single
+ * source of truth for the display name and version. The build output is checked first, so a
+ * broken package is never produced.
  */
 const root = resolve(import.meta.dirname, '..');
+const projectName = basename(root);
 const distDirectory = join(root, 'dist');
 const outputDirectory = join(root, 'artifacts');
 
@@ -35,10 +37,9 @@ async function main(): Promise<number> {
   }
 
   const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as {
-    name: string;
     version: string;
   };
-  const fileName = artifactFileName(manifest.name, manifest.version);
+  const fileName = artifactFileName(projectName, manifest.version);
   const zip = createExtensionZip(files);
   await mkdir(outputDirectory, { recursive: true });
   const outputPath = join(outputDirectory, fileName);

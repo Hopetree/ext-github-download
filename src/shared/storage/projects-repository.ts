@@ -24,9 +24,37 @@ const ProjectsDocumentSchema = v.object({
   items: v.array(ProjectSchema),
 });
 
-type ProjectsDocument = v.InferOutput<typeof ProjectsDocumentSchema>;
+export type ProjectsDocument = v.InferOutput<typeof ProjectsDocumentSchema>;
 
 export type Project = ProjectsDocument['items'][number];
+
+export function defaultProjectsDocument(): ProjectsDocument {
+  return { version: STORAGE_SCHEMA_VERSION, items: [] };
+}
+
+/** Validates a stored or synced projects document; null when it does not match the schema. */
+export function parseProjectsDocument(value: unknown): ProjectsDocument | null {
+  const result = v.safeParse(ProjectsDocumentSchema, value);
+  return result.success ? result.output : null;
+}
+
+/** Field-by-field comparison so JSON key order never causes a false mismatch. */
+export function projectsDocumentsEqual(left: ProjectsDocument, right: ProjectsDocument): boolean {
+  if (left.version !== right.version || left.items.length !== right.items.length) {
+    return false;
+  }
+  return left.items.every((item, index) => {
+    const other = right.items[index];
+    return (
+      other !== undefined &&
+      item.id === other.id &&
+      item.owner === other.owner &&
+      item.repo === other.repo &&
+      item.addedAt === other.addedAt &&
+      item.pattern === other.pattern
+    );
+  });
+}
 
 export type AddProjectResult =
   | { readonly ok: true; readonly project: Project }
@@ -57,11 +85,11 @@ const addPattern: Migration = (previous) => {
 const definition: DocumentDefinition<ProjectsDocument> = {
   key: STORAGE_KEYS.projects,
   schema: ProjectsDocumentSchema,
-  createDefault: () => ({ version: STORAGE_SCHEMA_VERSION, items: [] }),
+  createDefault: defaultProjectsDocument,
   migrations: { 1: addPattern },
 };
 
-/** The list of GitHub projects the user added, in the order they were added. */
+/** The list of GitHub projects the user added, in the user's order. */
 export class ProjectsRepository {
   private readonly storage: KeyValueStorage;
   private readonly now: () => Date;
@@ -98,6 +126,14 @@ export class ProjectsRepository {
    */
   setPattern(id: string, pattern: string | null): Promise<boolean> {
     return this.writes(() => this.setPatternOne(id, pattern));
+  }
+
+  /**
+   * Moves a project to a zero-based position, keeping the other projects' relative order.
+   * Positions past either end are clamped. Returns whether the project existed.
+   */
+  move(id: string, toIndex: number): Promise<boolean> {
+    return this.writes(() => this.moveOne(id, toIndex));
   }
 
   private async addOne(repo: RepoRef): Promise<AddProjectResult> {
@@ -146,6 +182,29 @@ export class ProjectsRepository {
         project.id === id ? { ...project, pattern: check.pattern } : project,
       ),
     });
+    return true;
+  }
+
+  private async moveOne(id: string, toIndex: number): Promise<boolean> {
+    if (!Number.isInteger(toIndex)) {
+      throw new AppError('INVALID_INPUT', `Destination position ${toIndex} is not an integer`);
+    }
+    const document = (await loadDocument(this.storage, definition)).value;
+    const fromIndex = document.items.findIndex((project) => project.id === id);
+    if (fromIndex === -1) {
+      return false;
+    }
+    const targetIndex = Math.min(document.items.length - 1, Math.max(0, toIndex));
+    if (targetIndex === fromIndex) {
+      return true;
+    }
+    const items = [...document.items];
+    const [moved] = items.splice(fromIndex, 1);
+    if (!moved) {
+      return false; // Unreachable after findIndex, but keeps the type honest.
+    }
+    items.splice(targetIndex, 0, moved);
+    await saveDocument(this.storage, definition, { ...document, items });
     return true;
   }
 }

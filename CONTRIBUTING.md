@@ -1,7 +1,7 @@
 # 贡献指南
 
 感谢你想改进 ext-github-download。这个项目刻意保持小：一个弹窗、一个选项页、一层共享逻辑，
-没有后台脚本、没有内容脚本、没有远程服务。
+以及只在配置 DataRoost 同步时工作的 Service Worker；没有内容脚本、没有远程服务。
 
 ## 开发环境
 
@@ -20,7 +20,13 @@
 | `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                          |
 | `npm test` / `npm run test:watch`         | Vitest 单测（运行 / 监听）                                    |
 | `npm run zip`                             | 把 `dist/` 打包成 `artifacts/ext-github-download-v<版本>.zip` |
-| `npm run check:metadata`                  | 校验项目名与版本在各处一致（含 tag）                          |
+| `npm run check:metadata`                  | 校验项目名、显示名与版本在各处一致（含 tag）                  |
+
+## 版本与提交规范
+
+- 任何涉及插件代码/扩展产物的改动（非纯文档改动）都必须同步升级插件版本（`public/manifest.json`、
+  `package.json`、`package-lock.json` 与 `CHANGELOG.md` 保持一致）并提交代码。
+- 仅在明确要求发版或推送 tag 时创建并推送新的 `v<版本>` tag；日常改动只提交代码，不创建或推送 tag。
 
 ## 开发流程
 
@@ -50,7 +56,7 @@
 
 - 不得引入远程代码、`eval`、`new Function` 或违反扩展 CSP 的写法（`npm run build` 会检查产物）。
 - 不得内置任何密钥或令牌，不得发送遥测，不得请求与功能无关的网络地址。
-- 扩大权限（包括 host 权限）需要先在 issue 中讨论；当前扩展只使用 `storage`。
+- 扩大权限（包括 host 权限）需要先在 issue 中讨论；当前扩展仅使用 `storage`、`alarms` 与默认 DataRoost 来源 `http://127.0.0.1:8654/*` 的 host 权限。
 
 ## 报告问题
 

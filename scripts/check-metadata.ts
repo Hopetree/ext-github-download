@@ -4,12 +4,12 @@ import { findMetadataProblems, firstHeading, latestChangelogVersion } from './li
 import type { ProjectMetadata } from './lib/metadata.ts';
 
 /**
- * Fails unless the project identity is the same everywhere: directory name, npm name,
- * manifest name and version, README and CHANGELOG titles, the newest CHANGELOG entry — and,
- * when the workflow was started by pushing a tag, the tag itself.
+ * Fails unless the project identity is consistent everywhere: directory name, npm name,
+ * README and CHANGELOG titles (project name), manifest display name and version, the newest
+ * CHANGELOG entry — and, when the workflow was started by pushing a tag, the tag itself.
  *
- * The manifest (`public/manifest.json`) is the single source for name and version; nothing
- * is hard-coded here or in the workflow.
+ * The manifest (`public/manifest.json`) is the single source for the display name and
+ * version; nothing is hard-coded here or in the workflow.
  */
 const root = resolve(import.meta.dirname, '..');
 
@@ -82,12 +82,13 @@ function main(): number {
     return 1;
   }
 
-  const name = text(manifest?.name);
+  const projectName = basename(root);
+  const displayName = text(manifest?.name);
   const version = text(manifest?.version);
   const ref =
     process.env.GITHUB_REF_TYPE === 'tag' ? `tag ${process.env.GITHUB_REF_NAME}` : 'not a tag';
   console.log(
-    `check-metadata: project "${name}" version ${version} is consistent everywhere (${ref})`,
+    `check-metadata: project "${projectName}" (display name "${displayName}") version ${version} is consistent everywhere (${ref})`,
   );
   return 0;
 }

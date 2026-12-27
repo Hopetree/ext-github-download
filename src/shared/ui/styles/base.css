@@ -156,6 +156,11 @@ input {
   background: var(--notice-surface);
 }
 
+.notice-warning {
+  color: #5c4400;
+  background: #fff8c5;
+}
+
 .notice-title {
   font-weight: 600;
 }

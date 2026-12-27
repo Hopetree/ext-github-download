@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   includeIgnoreFile(resolve(import.meta.dirname, '.gitignore')),
-  globalIgnores(['dist/', 'artifacts/', 'node_modules/']),
+  globalIgnores(['dist/', 'artifacts/', 'node_modules/', 'vendor/']),
   js.configs.recommended,
   {
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],

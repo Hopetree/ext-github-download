@@ -12,7 +12,7 @@ const consistent: ProjectMetadata = {
   directoryName: 'ext-github-download',
   packageName: 'ext-github-download',
   packageVersion: '1.2.3',
-  manifestName: 'ext-github-download',
+  manifestName: 'GitHub Releases 下载',
   manifestVersion: '1.2.3',
   manifestShortName: null,
   readmeTitle: 'ext-github-download',
@@ -41,11 +41,9 @@ describe('findMetadataProblems', () => {
     ]);
   });
 
-  it('rejects a manifest name that differs from the directory name', () => {
-    expect(findMetadataProblems({ ...consistent, manifestName: 'Github Downloader' })).toEqual([
-      expect.stringContaining('manifest name "Github Downloader" differs'),
-      expect.stringContaining('README.md'),
-      expect.stringContaining('CHANGELOG.md'),
+  it('rejects a missing manifest display name', () => {
+    expect(findMetadataProblems({ ...consistent, manifestName: '' })).toEqual([
+      expect.stringContaining('non-empty display name'),
     ]);
   });
 
@@ -55,10 +53,16 @@ describe('findMetadataProblems', () => {
     expect(normalizePackageName('下载 工具')).toBe('下载-工具');
 
     expect(
-      findMetadataProblems({ ...consistent, directoryName: 'My Tool', packageName: 'my-tool' }),
-    ).toEqual(
-      expect.arrayContaining([expect.stringContaining('differs from the project directory')]),
-    );
+      findMetadataProblems({
+        ...consistent,
+        directoryName: 'My Tool',
+        packageName: 'MyTool',
+        readmeTitle: 'My Tool',
+        changelogTitle: 'My Tool 更新日志',
+      }),
+    ).toEqual([
+      expect.stringContaining('differs from the name derived from the directory "my-tool"'),
+    ]);
   });
 
   it('rejects a short_name longer than Chrome allows', () => {
@@ -79,6 +83,9 @@ describe('findMetadataProblems', () => {
 
   it('rejects documents whose title lost the project name', () => {
     expect(findMetadataProblems({ ...consistent, readmeTitle: '# Readme' })).toEqual([
+      expect.stringContaining('README.md'),
+    ]);
+    expect(findMetadataProblems({ ...consistent, readmeTitle: '# GitHub Releases 下载' })).toEqual([
       expect.stringContaining('README.md'),
     ]);
     expect(findMetadataProblems({ ...consistent, changelogTitle: null })).toEqual([

@@ -8,3 +8,6 @@ package-lock.json
 
 # Upstream text kept byte-identical (Contributor Covenant 2.1)
 CODE_OF_CONDUCT.md
+
+# Vendored upstream SDK kept byte-identical (DataRoost sync SDK)
+vendor/

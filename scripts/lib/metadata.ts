@@ -8,6 +8,7 @@ export interface ProjectMetadata {
   readonly directoryName: string;
   readonly packageName: string;
   readonly packageVersion: string;
+  /** Display name shown in the browser, independent of the project name. */
   readonly manifestName: string;
   readonly manifestVersion: string;
   readonly manifestShortName: string | null;
@@ -49,7 +50,8 @@ export function latestChangelogVersion(markdown: string): string | null {
 
 /**
  * Every way the project identity can drift apart. Returns human readable problems; an empty
- * list means the directory name, npm name, manifest, docs and pushed tag all agree.
+ * list means the project name (directory, npm name, docs), the manifest display name and
+ * version, and the pushed tag all agree.
  */
 export function findMetadataProblems(metadata: ProjectMetadata): string[] {
   const problems: string[] = [];
@@ -65,10 +67,8 @@ export function findMetadataProblems(metadata: ProjectMetadata): string[] {
       `manifest version ${manifestVersion} differs from package.json version ${metadata.packageVersion}`,
     );
   }
-  if (metadata.manifestName !== metadata.directoryName) {
-    problems.push(
-      `manifest name "${metadata.manifestName}" differs from the project directory name "${metadata.directoryName}"`,
-    );
+  if (metadata.manifestName.length === 0) {
+    problems.push('manifest.json must declare a non-empty display name');
   }
   const expectedPackageName = normalizePackageName(metadata.directoryName);
   if (metadata.packageName !== expectedPackageName) {
@@ -97,9 +97,9 @@ export function findMetadataProblems(metadata: ProjectMetadata): string[] {
   ] as const) {
     if (title === null) {
       problems.push(`${file} has no level-one heading`);
-    } else if (!title.includes(metadata.manifestName)) {
+    } else if (!title.includes(metadata.directoryName)) {
       problems.push(
-        `the level-one heading of ${file} does not contain the project name "${metadata.manifestName}"`,
+        `the level-one heading of ${file} does not contain the project name "${metadata.directoryName}"`,
       );
     }
   }

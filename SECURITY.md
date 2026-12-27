@@ -17,17 +17,22 @@
 
 - **无远程代码**：所有脚本都打包进扩展，不加载远程脚本，不使用 `eval`/`new Function`；`npm run build`
   会扫描产物，命中即失败。
-- **无凭据**：不内置任何密钥或令牌，也不提供填写令牌的入口；GitHub 接口以匿名方式调用。
+- **无内置凭据**：不内置任何密钥或令牌；GitHub 令牌与 DataRoost Token 均由用户在选项页填写。
 - **无遥测**：不收集、不上报使用数据。
-- **最小权限**：只申请 `storage`（保存项目列表与版本缓存）；不申请 host 权限（GitHub API 通过 CORS
-  允许跨域调用）；`chrome.tabs.create` 不需要权限。
-- **受限的网络请求**：只请求 `https://api.github.com`（固定 API 版本）与下载时打开的
-  `https://github.com` 文件地址；打开新标签页前会校验 URL 的协议、主机、端口与凭据。
-- **可选的只读令牌**：你可以配置一个 GitHub 个人访问令牌来使用自己的额度（每小时 5000 次）。令牌以明文
-  保存在 `chrome.storage.local`（仅本扩展可读，不参与同步），只会作为 `Authorization` 头发送给
+- **最小权限**：申请 `storage`（保存项目、缓存与 DataRoost 配置/状态）、`alarms`（DataRoost 周期同步）
+  与唯一 host 权限 `http://127.0.0.1:8654/*`（默认 DataRoost 同步 API 来源）；GitHub API 通过 CORS
+  允许跨域调用，`chrome.tabs.create` 不需要权限。
+- **受限的网络请求**：GitHub 请求只发往 `https://api.github.com`（固定 API 版本），下载只打开
+  `https://github.com` 文件地址；配置 DataRoost 后只向默认来源 `http://127.0.0.1:8654` 发送 `/api/v1/*`
+  同步请求，不访问管理 API。打开新标签页前会校验 URL 的协议、主机、端口与凭据。
+- **可选的只读 GitHub 令牌**：你可以配置一个 GitHub 个人访问令牌来使用自己的额度（每小时 5000 次）。令牌以明文
+  保存在 `chrome.storage.local`（仅本扩展可读，不参与 DataRoost 同步），只会作为 `Authorization` 头发送给
   `api.github.com`；保存前用 `GET /user` 验证一次，界面只显示末尾 4 个字符，不会写入日志。建议使用只读、
   无写权限的 fine-grained token，并在不再需要时吊销。
-- **本地数据**：项目列表与版本缓存只保存在 `chrome.storage.local`，不上传到任何服务器；删除扩展即清除。
+- **可选的 DataRoost Token**：以明文保存在 `chrome.storage.local` 的独立配置项
+  `github-releases-download:dataroost-config` 中（状态摘要与日志不包含 Token），只作为 `Authorization` 头发送给
+  `http://127.0.0.1:8654`。同步内容仅为项目列表（仓库、顺序与匹配规则），不包含 GitHub 令牌、Release 缓存或连接配置。
+- **本地数据**：未配置 DataRoost 时，项目列表、版本缓存与令牌只保存在 `chrome.storage.local`，不上传到任何服务器；配置 DataRoost 后仅项目列表会同步到该集合，删除扩展即清除本地数据。
 - **下载**：下载由浏览器在新标签页中完成，扩展不读写本地文件、不接触下载内容。
 
 ## 已知风险与边界

@@ -203,7 +203,7 @@ export function PopupApp() {
   return (
     <div class="popup">
       <header class="popup-header">
-        <h1>ext-github-download</h1>
+        <h1>GitHub Releases 下载</h1>
         <span class="actions">
           <button
             type="button"
