@@ -3,6 +3,12 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
+## [1.4.1] - 2026-12-27
+
+### 变更
+
+- 选项页 DataRoost 同步状态信息改为等宽代码块样式展示，字段与内容保持不变。
+
 ## [1.4.0] - 2026-12-27
 
 ### 新增

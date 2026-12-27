@@ -243,6 +243,22 @@ export function DataRoostSyncPanel() {
   const recordsText = snapshot?.stats
     ? `${snapshot.stats.recordCount} / ${snapshot.stats.tombstoneCount}`
     : '—';
+  const statusLines = snapshot
+    ? [
+        `同步状态：${syncStateLabel(state)} · 初始化：${initializedLabel}`,
+        `服务地址：${snapshot.baseUrl}（站点权限：${hostPermissionLabel}）`,
+        `集合：${snapshot.collection}（doc）`,
+        `最近同步：${lastSyncText}`,
+        `定时同步：${timerSyncText}`,
+        `本地队列：${queueText}`,
+        `最近同步结果：${summaryText}`,
+        `SDK 本地记录 / 墓碑：${recordsText}`,
+        `更新时间：${formatSyncDateTime(snapshot.updatedAt)}`,
+        ...(snapshot.lastError
+          ? [`最近错误：${snapshot.lastError.code} · ${describeSyncError(snapshot.lastError)}`]
+          : []),
+      ]
+    : [];
 
   return (
     <section class="panel" aria-busy={working}>
@@ -264,46 +280,7 @@ export function DataRoostSyncPanel() {
             </span>
             <span class="muted">初始化：{initializedLabel}</span>
           </div>
-          <div class="sync-details">
-            <p>
-              <span class="sync-detail-label">服务地址：</span>
-              {snapshot.baseUrl}（站点权限：{hostPermissionLabel}）
-            </p>
-            <p>
-              <span class="sync-detail-label">集合：</span>
-              {snapshot.collection}（doc）
-            </p>
-            <p>
-              <span class="sync-detail-label">最近同步：</span>
-              {lastSyncText}
-            </p>
-            <p>
-              <span class="sync-detail-label">定时同步：</span>
-              {timerSyncText}
-            </p>
-            <p>
-              <span class="sync-detail-label">本地队列：</span>
-              {queueText}
-            </p>
-            <p>
-              <span class="sync-detail-label">最近同步结果：</span>
-              {summaryText}
-            </p>
-            <p>
-              <span class="sync-detail-label">SDK 本地记录 / 墓碑：</span>
-              {recordsText}
-            </p>
-            <p>
-              <span class="sync-detail-label">更新时间：</span>
-              {formatSyncDateTime(snapshot.updatedAt)}
-            </p>
-            {snapshot.lastError ? (
-              <p class="sync-last-error">
-                <span class="sync-detail-label">最近错误：</span>
-                {snapshot.lastError.code} · {describeSyncError(snapshot.lastError)}
-              </p>
-            ) : null}
-          </div>
+          <pre class="sync-status-code">{statusLines.join('\n')}</pre>
         </div>
       ) : (
         <div class="sync-status">

@@ -202,27 +202,18 @@ button.drag-handle:hover:not(:disabled) {
   background: var(--surface);
 }
 
-.sync-details {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.sync-status-code {
   margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.sync-details p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.sync-detail-label {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   color: var(--text);
-  font-weight: 600;
-}
-
-.sync-last-error {
-  color: var(--danger);
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .sync-legacy-warning {
