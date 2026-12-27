@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DATAROOST_DEFAULT_BASE_URL } from './constants';
 import {
   defaultSyncConfig,
+  isAllowedSyncInterval,
   isSyncConfigured,
   normalizeStoredSyncConfig,
+  syncBaseUrlOriginPattern,
   validateSyncConfigInput,
 } from './config';
 
@@ -15,13 +17,13 @@ const existing = {
 };
 
 describe('validateSyncConfigInput', () => {
-  it('accepts a token, collection and interval within range', () => {
+  it('accepts a token, collection and an interval from the dropdown options', () => {
     expect(
       validateSyncConfigInput(
         {
           baseUrl: DATAROOST_DEFAULT_BASE_URL,
           collection: ' ext.projects ',
-          intervalMinutes: 0.5,
+          intervalMinutes: 15,
           token: ' dr_new_token ',
         },
         defaultSyncConfig(),
@@ -30,8 +32,14 @@ describe('validateSyncConfigInput', () => {
       baseUrl: DATAROOST_DEFAULT_BASE_URL,
       token: 'dr_new_token',
       collection: 'ext.projects',
-      intervalMinutes: 0.5,
+      intervalMinutes: 15,
     });
+    expect(
+      validateSyncConfigInput(
+        { collection: 'ext.projects', intervalMinutes: 1440, token: existing.token },
+        defaultSyncConfig(),
+      ).intervalMinutes,
+    ).toBe(1440);
   });
 
   it('keeps the stored token when the token field is left blank', () => {
@@ -54,18 +62,34 @@ describe('validateSyncConfigInput', () => {
     ).toThrow(/请填写 DataRoost 客户端 Token/);
   });
 
-  it('rejects an unsupported baseUrl', () => {
-    expect(() =>
+  it('accepts a custom http/https baseUrl and derives its origin permission pattern', () => {
+    expect(
       validateSyncConfigInput(
         {
-          baseUrl: 'http://192.168.1.20:8654',
+          baseUrl: 'https://dataroost.example.lan:8654/',
           collection: existing.collection,
           intervalMinutes: 5,
           token: existing.token,
         },
         existing,
+      ).baseUrl,
+    ).toBe('https://dataroost.example.lan:8654');
+    expect(syncBaseUrlOriginPattern('http://192.168.1.20:8654')).toBe('http://192.168.1.20:8654/*');
+    expect(syncBaseUrlOriginPattern('https://dataroost.lan')).toBe('https://dataroost.lan/*');
+  });
+
+  it.each([
+    'ftp://127.0.0.1:8654',
+    'http://127.0.0.1:8654/path',
+    'http://user:pass@127.0.0.1:8654',
+    'not a url',
+  ])('rejects an invalid baseUrl "%s"', (baseUrl) => {
+    expect(() =>
+      validateSyncConfigInput(
+        { baseUrl, collection: existing.collection, intervalMinutes: 5, token: existing.token },
+        existing,
       ),
-    ).toThrow(/默认 DataRoost 地址/);
+    ).toThrow(/服务地址必须是/);
   });
 
   it.each([
@@ -92,13 +116,31 @@ describe('validateSyncConfigInput', () => {
     },
   );
 
-  it.each([0, 0.4, 61, Number.NaN])('rejects interval %s', (intervalMinutes) => {
-    expect(() =>
-      validateSyncConfigInput(
-        { collection: existing.collection, intervalMinutes, token: existing.token },
-        defaultSyncConfig(),
-      ),
-    ).toThrow(/同步间隔必须在/);
+  it.each([0, 0.5, 2, 61, 1441, Number.NaN])(
+    'rejects interval %s outside the dropdown options',
+    (intervalMinutes) => {
+      expect(() =>
+        validateSyncConfigInput(
+          { collection: existing.collection, intervalMinutes, token: existing.token },
+          defaultSyncConfig(),
+        ),
+      ).toThrow(/请从列表中选择同步间隔/);
+    },
+  );
+});
+
+describe('sync interval and URL helpers', () => {
+  it('accepts only the documented dropdown intervals for new saves', () => {
+    expect(isAllowedSyncInterval(1)).toBe(true);
+    expect(isAllowedSyncInterval(1440)).toBe(true);
+    expect(isAllowedSyncInterval(2)).toBe(false);
+    expect(isAllowedSyncInterval(0.5)).toBe(false);
+  });
+
+  it('returns null for URLs with unsupported origins or paths', () => {
+    expect(syncBaseUrlOriginPattern('http://[:')).toBeNull();
+    expect(syncBaseUrlOriginPattern('file:///tmp/db')).toBeNull();
+    expect(syncBaseUrlOriginPattern('http://127.0.0.1:8654/api')).toBeNull();
   });
 });
 
@@ -106,22 +148,35 @@ describe('normalizeStoredSyncConfig', () => {
   it('returns defaults for missing or damaged data', () => {
     expect(normalizeStoredSyncConfig(undefined)).toEqual(defaultSyncConfig());
     expect(normalizeStoredSyncConfig('not-an-object')).toEqual(defaultSyncConfig());
-    expect(normalizeStoredSyncConfig({ collection: 'Bad Name', intervalMinutes: 999 })).toEqual(
+    expect(normalizeStoredSyncConfig({ collection: 'Bad Name', intervalMinutes: 9999 })).toEqual(
       defaultSyncConfig(),
     );
   });
 
-  it('keeps valid stored fields and drops an invalid token', () => {
+  it('preserves custom stored baseUrl and legacy intervals not in the dropdown', () => {
+    expect(
+      normalizeStoredSyncConfig({
+        baseUrl: 'https://dataroost.example.lan:8654/',
+        token: 'not-a-token',
+        collection: 'ext.custom.projects',
+        intervalMinutes: 2,
+      }),
+    ).toEqual({
+      baseUrl: 'https://dataroost.example.lan:8654',
+      token: '',
+      collection: 'ext.custom.projects',
+      intervalMinutes: 2,
+    });
     expect(
       normalizeStoredSyncConfig({
         baseUrl: `${DATAROOST_DEFAULT_BASE_URL}/`,
-        token: 'not-a-token',
+        token: existing.token,
         collection: 'ext.custom.projects',
         intervalMinutes: 15,
       }),
     ).toEqual({
       baseUrl: DATAROOST_DEFAULT_BASE_URL,
-      token: '',
+      token: existing.token,
       collection: 'ext.custom.projects',
       intervalMinutes: 15,
     });

@@ -15,6 +15,7 @@ import type { ProjectsDocument } from '../shared/storage/projects-repository';
 import {
   DATAROOST_ALARM_NAME,
   DATAROOST_CONFIG_KEY,
+  DATAROOST_MIN_INTERVAL_MINUTES,
   DATAROOST_PROJECTS_RECORD_ID,
   DATAROOST_SDK_STATE_KEY,
   DATAROOST_STATE_NAME,
@@ -24,9 +25,11 @@ import {
 import {
   isSyncConfigured,
   normalizeStoredSyncConfig,
+  syncBaseUrlOriginPattern,
   validateSyncConfigInput,
 } from '../shared/sync/config';
 import { isSyncErrorInfo, toSyncErrorInfo } from '../shared/sync/format';
+import { hasOriginPermission } from '../shared/sync/permissions';
 import { SYNC_STATES, SYNC_TRIGGERS } from '../shared/sync/types';
 import type {
   SaveSyncConfigInput,
@@ -118,6 +121,8 @@ function defaultStoredStatus(state: SyncState): StoredSyncStatus {
     lastError: null,
     conflictCopies: [],
     lastConflict: null,
+    timerTriggerCount: 0,
+    lastTimerTriggerAt: null,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -141,6 +146,8 @@ async function readStoredStatus(): Promise<StoredSyncStatus | null> {
       ? raw.conflictCopies.filter((item): item is string => typeof item === 'string')
       : [],
     lastConflict: parseSyncConflict(raw.lastConflict),
+    timerTriggerCount: readNumber(raw.timerTriggerCount),
+    lastTimerTriggerAt: typeof raw.lastTimerTriggerAt === 'string' ? raw.lastTimerTriggerAt : null,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
   };
 }
@@ -158,6 +165,7 @@ async function getStateSnapshot(): Promise<SyncSnapshot> {
   const config = await readConfig();
   const configured = isSyncConfigured(config);
   const stored = await readStoredStatus();
+  const hostPermissionGranted = await hasOriginPermission(config.baseUrl);
   if (!configured) {
     return {
       configured: false,
@@ -167,6 +175,7 @@ async function getStateSnapshot(): Promise<SyncSnapshot> {
       intervalMinutes: config.intervalMinutes,
       state: 'unconfigured',
       scheduled: false,
+      hostPermissionGranted,
       lastSyncAt: null,
       lastTrigger: null,
       lastSummary: null,
@@ -174,6 +183,8 @@ async function getStateSnapshot(): Promise<SyncSnapshot> {
       lastError: null,
       conflictCopies: [],
       lastConflict: null,
+      timerTriggerCount: stored?.timerTriggerCount ?? 0,
+      lastTimerTriggerAt: stored?.lastTimerTriggerAt ?? null,
       updatedAt: stored?.updatedAt ?? null,
     };
   }
@@ -191,6 +202,7 @@ async function getStateSnapshot(): Promise<SyncSnapshot> {
     collection: config.collection,
     intervalMinutes: config.intervalMinutes,
     scheduled,
+    hostPermissionGranted,
     state: status.state === 'unconfigured' ? 'idle' : status.state,
     lastSyncAt: status.lastSyncAt,
     lastTrigger: status.lastTrigger,
@@ -199,6 +211,8 @@ async function getStateSnapshot(): Promise<SyncSnapshot> {
     lastError: status.lastError,
     conflictCopies: status.conflictCopies,
     lastConflict: status.lastConflict,
+    timerTriggerCount: status.timerTriggerCount,
+    lastTimerTriggerAt: status.lastTimerTriggerAt,
     updatedAt: status.updatedAt,
   };
 }
@@ -313,7 +327,29 @@ function collectEvents(handle: CollectionHandle): CollectedEvents {
   return { conflicts, errors, stop: unsubscribe };
 }
 
-async function writeFailureStatus(trigger: SyncTrigger, error: unknown): Promise<void> {
+interface TimerState {
+  readonly timerTriggerCount: number;
+  readonly lastTimerTriggerAt: string | null;
+}
+
+function nextTimerState(trigger: SyncTrigger, previous: StoredSyncStatus | null): TimerState {
+  if (trigger === 'timer') {
+    return {
+      timerTriggerCount: (previous?.timerTriggerCount ?? 0) + 1,
+      lastTimerTriggerAt: new Date().toISOString(),
+    };
+  }
+  return {
+    timerTriggerCount: previous?.timerTriggerCount ?? 0,
+    lastTimerTriggerAt: previous?.lastTimerTriggerAt ?? null,
+  };
+}
+
+async function writeFailureStatus(
+  trigger: SyncTrigger,
+  error: unknown,
+  timerState?: TimerState,
+): Promise<void> {
   const info = toSyncErrorInfo(error);
   if (info.code === 'auth_error') {
     resetClient();
@@ -322,8 +358,13 @@ async function writeFailureStatus(trigger: SyncTrigger, error: unknown): Promise
   const state: SyncState =
     info.code === 'strategy_required' || info.code === 'not_initialized' ? 'needs_init' : 'error';
   const base = previous ?? defaultStoredStatus(state);
+  const timer = timerState ?? {
+    timerTriggerCount: previous?.timerTriggerCount ?? 0,
+    lastTimerTriggerAt: previous?.lastTimerTriggerAt ?? null,
+  };
   await writeStoredStatus({
     ...base,
+    ...timer,
     state,
     lastTrigger: trigger,
     lastError: info,
@@ -338,21 +379,35 @@ async function performSync(trigger: SyncTrigger, pushLocal = false): Promise<Syn
     return getStateSnapshot();
   }
   const previous = await readStoredStatus();
+  const timerState = nextTimerState(trigger, previous);
   try {
+    if (!(await hasOriginPermission(config.baseUrl))) {
+      throw codeError(
+        'permission_required',
+        `Missing host permission for DataRoost origin ${config.baseUrl}`,
+      );
+    }
     const handle = await getHandle(config);
     const beforeStats = await handle.stats();
     let localToPush: ProjectsDocument | null = null;
-    if (pushLocal && beforeStats.initialized) {
+    if (beforeStats.initialized) {
+      // Local business storage is updated whenever remote data is applied. If it differs from
+      // the SDK record, it is a local edit that was not pushed yet (e.g. while offline or
+      // without host permission), so push it before syncing.
       const local = await readLocalProjectsDocument();
       const record = await handle.getRecord(DATAROOST_PROJECTS_RECORD_ID);
       const current = record && !record.deleted ? parseProjectsDocument(record.payload) : null;
-      if (current && projectsDocumentsEqual(current, local)) {
+      const differs =
+        current !== null ? !projectsDocumentsEqual(current, local) : local.items.length > 0;
+      if (differs) {
+        localToPush = local;
+      } else if (pushLocal) {
         return getStateSnapshot();
       }
-      localToPush = local;
     }
     await writeStoredStatus({
       ...(previous ?? defaultStoredStatus('idle')),
+      ...timerState,
       state: 'syncing',
       lastTrigger: trigger,
       lastError: null,
@@ -402,11 +457,12 @@ async function performSync(trigger: SyncTrigger, pushLocal = false): Promise<Syn
       lastError: eventError === undefined ? null : toSyncErrorInfo(eventError),
       conflictCopies,
       lastConflict,
+      ...timerState,
       updatedAt: now,
     });
     return getStateSnapshot();
   } catch (error) {
-    await writeFailureStatus(trigger, error);
+    await writeFailureStatus(trigger, error, timerState);
     throw error;
   }
 }
@@ -450,9 +506,11 @@ async function ensureAlarmForConfig(config: SyncConfig, force: boolean): Promise
   }
   const existing = await chrome.alarms.get(DATAROOST_ALARM_NAME);
   if (force || !existing) {
+    // Never schedule below the browser's minimum alarm period, even for legacy config values.
+    const periodInMinutes = Math.max(DATAROOST_MIN_INTERVAL_MINUTES, config.intervalMinutes);
     await chrome.alarms.create(DATAROOST_ALARM_NAME, {
-      delayInMinutes: config.intervalMinutes,
-      periodInMinutes: config.intervalMinutes,
+      delayInMinutes: periodInMinutes,
+      periodInMinutes,
     });
   }
 }
@@ -483,6 +541,12 @@ async function initializeWithStrategy(strategy: SyncStrategy): Promise<SyncSnaps
   await ensureAlarmForConfig(config, false);
   return enqueue(async () => {
     try {
+      if (!(await hasOriginPermission(config.baseUrl))) {
+        throw codeError(
+          'permission_required',
+          `Missing host permission for DataRoost origin ${config.baseUrl}`,
+        );
+      }
       const handle = await getHandle(config);
       const stats = await handle.stats();
       if (!stats.initialized) {
@@ -631,6 +695,35 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (STORAGE_KEYS.projects in changes) {
     scheduleLocalProjectsPush();
   }
+});
+
+chrome.permissions.onRemoved.addListener((removed) => {
+  void (async () => {
+    try {
+      const config = await readConfig();
+      if (!isSyncConfigured(config)) {
+        return;
+      }
+      const pattern = syncBaseUrlOriginPattern(config.baseUrl);
+      if (!pattern || !(removed.origins ?? []).includes(pattern)) {
+        return;
+      }
+      resetClient();
+      const previous = await readStoredStatus();
+      const base = previous ?? defaultStoredStatus('error');
+      await writeStoredStatus({
+        ...base,
+        state: 'error',
+        lastError: {
+          code: 'permission_required',
+          message: `Missing host permission for DataRoost origin ${config.baseUrl}`,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('[DataRoost] permission removal handling failed', toSyncErrorInfo(error));
+    }
+  })();
 });
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {

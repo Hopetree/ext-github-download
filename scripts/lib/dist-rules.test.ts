@@ -121,6 +121,22 @@ describe('findDistProblems', () => {
     expect(problems.join('\n')).not.toContain('api.github.com');
   });
 
+  it('allows http/https wildcard ranges only in optional_host_permissions', () => {
+    const manifest = manifestOf(build());
+    const withManifest = (patch: Record<string, unknown>) =>
+      build({ 'manifest.json': bytes(JSON.stringify({ ...manifest, ...patch })) });
+
+    expect(
+      findDistProblems(withManifest({ optional_host_permissions: ['http://*/*', 'https://*/*'] })),
+    ).toEqual([]);
+    expect(findDistProblems(withManifest({ host_permissions: ['http://*/*'] }))).toEqual([
+      expect.stringContaining('catch-all pattern "http://*/*" (host_permissions)'),
+    ]);
+    expect(findDistProblems(withManifest({ optional_host_permissions: ['<all_urls>'] }))).toEqual([
+      expect.stringContaining('catch-all pattern "<all_urls>" (optional_host_permissions)'),
+    ]);
+  });
+
   it('rejects code that calls chrome.storage unless "storage" is a required permission', () => {
     const withStorage = { 'assets/chunk.js': bytes('chrome.storage.local.get("k")') };
     const base = manifestOf(build());

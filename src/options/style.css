@@ -202,6 +202,35 @@ button.drag-handle:hover:not(:disabled) {
   background: var(--surface);
 }
 
+.sync-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sync-details p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sync-detail-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sync-last-error {
+  color: var(--danger);
+}
+
+.sync-legacy-warning {
+  margin: 0;
+  color: #8a5a00;
+  font-size: 12px;
+}
+
 .sync-form {
   display: flex;
   flex-direction: column;

@@ -91,7 +91,7 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 可选接入 DataRoost 同步�
 以下步骤在真实 Chrome 中实际执行过（结果见交付报告）：
 
 1. 加载 `dist/`：扩展状态为已启用，无 manifest 错误、运行时错误与安装警告；弹窗以两列卡片展示。
-2. 首次打开弹窗显示空状态；`chrome://extensions` 的详情页里权限只有「存储」与「闹钟」，以及默认 DataRoost 地址 `http://127.0.0.1:8654/*` 的主机权限。
+2. 首次打开弹窗显示空状态；`chrome://extensions` 的详情页里权限只有「存储」与「闹钟」，以及默认 DataRoost 地址 `http://127.0.0.1:8654/*` 的主机权限（`http://*/*` 与 `https://*/*` 仅作为可选主机权限声明，未授权前不生效）。
 3. 连续添加 `sharkdp/bat`、`https://github.com/lukeed/clsx/releases`、`octocat/Hello-World`：三个项目
    都在两列列表里；前两个显示最新版本与文件，`Hello-World` 显示「未找到该仓库，或它还没有正式发布的版本」。
 4. 输入 `hello` 提示需要 `owner/repo`；再输入一次 `sharkdp/bat` 提示「已经在列表中」，都不新增项目。
@@ -202,11 +202,12 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 
 ## 权限
 
-| 权限                      | 类型 | 谁在用              | 为什么必须                                                                                                           |
-| ------------------------- | ---- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `storage`                 | 必需 | 弹窗、选项页、后台  | 保存项目列表、版本缓存、DataRoost 配置/同步状态与 SDK 状态；`chrome.storage` 需该权限才可用。                        |
-| `alarms`                  | 必需 | 后台 Service Worker | 用 `chrome.alarms` 执行 DataRoost 周期同步（最小 0.5 分钟）；不使用 `setInterval`，Service Worker 被回收后仍可恢复。 |
-| `http://127.0.0.1:8654/*` | host | 后台 Service Worker | 仅允许访问默认 DataRoost 同步 API 来源，用于 `/api/v1/*` 同步请求；不申请其他 host 权限，也不访问管理 API。          |
+| 权限                        | 类型          | 谁在用              | 为什么必须                                                                                                                           |
+| --------------------------- | ------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `storage`                   | 必需          | 弹窗、选项页、后台  | 保存项目列表、版本缓存、DataRoost 配置/同步状态与 SDK 状态；`chrome.storage` 需该权限才可用。                                        |
+| `alarms`                    | 必需          | 后台 Service Worker | 用 `chrome.alarms` 执行 DataRoost 周期同步（最小 1 分钟）；不使用 `setInterval`，Service Worker 被回收后仍可恢复。                   |
+| `http://127.0.0.1:8654/*`   | host          | 后台 Service Worker | 仅常驻授权默认 DataRoost 同步 API 来源，用于 `/api/v1/*` 同步请求；不访问管理 API。                                                  |
+| `http://*/*`、`https://*/*` | optional host | 后台 Service Worker | 仅在用户填写非默认服务地址并通过 `chrome.permissions.request` 授权具体 origin 后生效；未授权时不发起同步请求，也不常驻预写具体地址。 |
 
 没有申请的权限及原因：
 
@@ -218,24 +219,40 @@ CSP 兼容性、产物体积、上手与维护成本。所有版本在 `package.
 ## DataRoost 同步
 
 DataRoost 同步在后台 Service Worker 中进行，选项页只通过 `chrome.runtime.sendMessage` 读取状态或提交操作，
-不会各自创建同步客户端。同步只承载项目列表这一项业务数据（doc 集合中的 `projects` 记录），不包含 GitHub 令牌、
-Release 缓存或 DataRoost 连接配置本身。DataRoost 是可选功能：同步失败/不可用不会在弹窗或选项页弹出错误信息，
-也不影响项目列表与下载；选项页只显示紧凑的同步状态标签（如「已同步」），弹窗前台不展示同步状态。
+不会各自创建同步客户端。同步只承载项目列表这一项业务数据（doc 集合中的 `projects-main` 记录），不包含 GitHub
+令牌、Release 缓存或 DataRoost 连接配置本身。DataRoost 是可选功能：弹窗前台不展示同步状态与错误，也不影响
+项目列表与下载；选项页只显示结构化同步状态（状态/初始化、服务地址与站点权限、集合、最近同步、定时同步次数、
+本地队列、最近同步结果、SDK 本地记录/墓碑、更新时间；异常时在末尾追加最近错误，不含 Token）。
 
 1. 在 DataRoost 管理台 `http://127.0.0.1:8654/admin/` 创建 `doc` 集合（默认
    `ext.github-releases-download.projects`），并在「客户端」创建类型为「浏览器扩展」的 Token（`dr_...`），
    建议只允许该集合。集合名符合 `^[a-z0-9][a-z0-9._-]{0,63}$`，模式创建后不可修改。
-2. 在扩展选项页「DataRoost 同步」填写集合名、同步间隔（0.5–60 分钟）与 Token 后点击「保存并连接」。
-   配置保存在 `chrome.storage.local` 的 `github-releases-download:dataroost-config`（含 Token，仅本扩展可读），
-   同步状态摘要保存在 `github-releases-download:dataroost-status`（不含 Token）。
+2. 在扩展选项页「DataRoost 同步」填写服务地址、集合名，从下拉列表选择同步间隔（默认选项为 1、5、15、30、
+   60、120、360、480、1440 分钟）并填写 Token 后点击「保存并连接」。读取旧配置时，不在当前选项中的旧间隔会保留
+   并提示重新选择，不会静默改变周期（后台 alarm 至少按 1 分钟周期运行）。配置保存在 `chrome.storage.local` 的
+   `github-releases-download:dataroost-config`（含 Token，仅本扩展可读），同步状态摘要保存在
+   `github-releases-download:dataroost-status`（不含 Token）。
 3. 保存后后台会连接并初始化：仅一侧有项目数据时自动合并；本地与服务器都已有数据时状态变为「待初始化」，必须在选项页显式选择
    「合并（推荐）」或「以服务器为准」（后者会二次确认并说明丢弃本地项目列表与未推送修改）。
 4. 后台按 `chrome.alarms` 周期同步，并在扩展安装/浏览器启动、项目列表本地变更（防抖）与手动「立即同步」时触发。
    离线时本地修改仍先写入并通过 SDK outbox 保留，恢复连接后补推；`doc` 冲突会生成 `~conflict~` 副本记录并在页面提示。
    Token 无效/过期/被吊销（401）时页面提示重新填写 Token 并清空缓存的客户端。
-5. 默认只授权访问 `http://127.0.0.1:8654/*`；如需其他地址，需要修改 manifest 的 `host_permissions` 并重新加载扩展。
+5. 默认只常驻授权 `http://127.0.0.1:8654/*`；填写其他 http/https 地址时，保存前会先检查站点权限并通过
+   `chrome.permissions.request({ origins: ['<origin>/*'] })` 按需申请该具体 origin 的权限。用户拒绝授权或权限随后
+   被撤销时，同步降级暂停、本地功能不受影响，选项页显示「站点权限：未授权」并提供「重新授权站点权限」入口；未授权
+   前后台不会发起同步请求。
 6. SDK 打包自 `~/Documents/Develop/opencode/dataroost/server/dataroost/web/sdk/dataroost-sync.esm.js`，位于
    `vendor/dataroost-sync.esm.js`（随扩展本地打包，不远程加载）。
+
+### doc 资源 ID 约定
+
+`doc` 集合里的业务文档资源 ID 统一使用「资源类型小写前缀 + `-` + 稳定唯一后缀」形式，例如
+`<type>-<unique-suffix>`；不可用无前缀随机串、纯自增序号或裸 UUID。类型前缀即第一个 `-` 之前的部分，同一类型
+内后缀唯一且稳定，不随渲染或同步重试变化；SDK 自动生成的冲突副本 ID（如 `projects-main~conflict~…`）由 SDK 自行维护。
+
+| 资源类型（代码类型）               | 前缀       | 实际记录 ID 样本 |
+| ---------------------------------- | ---------- | ---------------- |
+| 项目列表文档（`ProjectsDocument`） | `projects` | `projects-main`  |
 
 ## 数据与迁移
 
@@ -265,7 +282,8 @@ SDK 保留状态三个键：
   "lastSummary": { "pulled": 1, "pushed": 1, "conflicts": 0, "resynced": false },
   "stats": { "initialized": true, "recordCount": 1, "tombstoneCount": 0,
     "pendingCount": 0, "failedCount": 0, "cursorSince": 12 },
-  "lastError": null, "conflictCopies": [], "lastConflict": null, "updatedAt": "…" }
+  "lastError": null, "conflictCopies": [], "lastConflict": null,
+  "timerTriggerCount": 3, "lastTimerTriggerAt": "2026-12-27T…", "updatedAt": "…" }
 
 // dataroost:github-releases-download:state（SDK 保留状态：records / outbox / cursors / meta）
 ```
@@ -316,10 +334,11 @@ SDK 保留状态三个键：
 9. 匹配规则只匹配**文件名**（按钮上的文字，源码包为 `<repo>-<tag>.zip` / `.tar.gz`），不匹配版本号、不匹配
    发布说明；不区分大小写，不支持内联标志（如 `(?i)`），最长 200 字符；留空即不筛选。
 10. 界面与文档使用中文；仅支持桌面 Chromium 系浏览器。
-11. DataRoost 同步使用 `doc` 集合中的单条 `projects` 记录承载整份项目文档（与本地 `projects` 键同构），
-    保持项目顺序与匹配规则；多端同时修改同一记录时按 SDK 约定生成 `<id>~conflict~…` 冲突副本并提示。
-12. DataRoost 服务地址固定为默认来源 `http://127.0.0.1:8654`（与 `host_permissions` 一致）；同步间隔
-    0.5–60 分钟，由后台 `chrome.alarms` 驱动。GitHub 令牌与 Release 缓存不参与同步。
+11. DataRoost 同步使用 `doc` 集合中的单条 `projects-main` 记录承载整份项目文档（与本地 `projects` 键同构），
+    保持项目顺序与匹配规则；多端同时修改同一记录时按 SDK 约定生成 `projects-main~conflict~…` 冲突副本并提示。
+12. DataRoost 默认常驻授权 `http://127.0.0.1:8654/*`；其他 http/https 地址通过 `optional_host_permissions`
+    由用户在选项页授权具体 origin。同步间隔只接受下拉列表中的 1、5、15、30、60、120、360、480、1440 分钟，
+    由后台 `chrome.alarms` 驱动；旧配置中的其他值会保留并提示重新选择。GitHub 令牌与 Release 缓存不参与同步。
 
 ## 待确认与已知限制
 

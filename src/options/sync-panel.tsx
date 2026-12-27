@@ -2,35 +2,34 @@ import { useEffect, useState } from 'preact/hooks';
 import type { TargetedSubmitEvent } from 'preact';
 import { disconnectSync, initializeSync, saveSyncConfig, syncNow } from '../shared/sync/client';
 import {
+  DATAROOST_COLLECTION_PATTERN,
   DATAROOST_DEFAULT_BASE_URL,
   DATAROOST_DEFAULT_COLLECTION,
   DATAROOST_DEFAULT_INTERVAL_MINUTES,
+  DATAROOST_INTERVAL_OPTIONS_MINUTES,
+  DATAROOST_TOKEN_PATTERN,
 } from '../shared/sync/constants';
 import {
+  isAllowedSyncInterval,
+  normalizeBaseUrl,
+  syncBaseUrlOriginPattern,
+} from '../shared/sync/config';
+import {
   describeSyncError,
+  formatSyncDateTime,
   syncIntervalLabel,
   syncStateLabel,
   syncStateTone,
   syncTriggerLabel,
   toSyncErrorInfo,
 } from '../shared/sync/format';
+import { requestOriginPermission } from '../shared/sync/permissions';
 import type { SyncSnapshot, SyncStrategy } from '../shared/sync/types';
 import { useSyncState } from '../shared/sync/use-sync-state';
-import { formatDate, formatTime } from '../shared/ui/format';
-
-function formatSyncTime(iso: string | null): string {
-  if (iso === null) {
-    return '—';
-  }
-  const millis = Date.parse(iso);
-  if (Number.isNaN(millis)) {
-    return '—';
-  }
-  return `${formatDate(iso)} ${formatTime(millis)}`;
-}
 
 export function DataRoostSyncPanel() {
   const { snapshot, error: stateError, refresh, setSnapshot } = useSyncState();
+  const [baseUrl, setBaseUrl] = useState(DATAROOST_DEFAULT_BASE_URL);
   const [collection, setCollection] = useState(DATAROOST_DEFAULT_COLLECTION);
   const [intervalMinutes, setIntervalMinutes] = useState(
     String(DATAROOST_DEFAULT_INTERVAL_MINUTES),
@@ -45,6 +44,7 @@ export function DataRoostSyncPanel() {
     if (!snapshot || dirty) {
       return;
     }
+    setBaseUrl(snapshot.baseUrl);
     setCollection(snapshot.collection);
     setIntervalMinutes(String(snapshot.intervalMinutes));
   }, [snapshot, dirty]);
@@ -78,23 +78,110 @@ export function DataRoostSyncPanel() {
     }
   }
 
-  function onSubmit(event: TargetedSubmitEvent<HTMLFormElement>): void {
+  function validateForm(): { baseUrl: string; interval: number } | null {
+    const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
+    if (!syncBaseUrlOriginPattern(normalizedBaseUrl)) {
+      setActionError(
+        '服务地址必须是 http:// 或 https:// 的协议、主机和端口，不能包含路径、查询、片段或凭据。',
+      );
+      return null;
+    }
+    if (!DATAROOST_COLLECTION_PATTERN.test(collection.trim())) {
+      setActionError(
+        '集合名必须匹配 ^[a-z0-9][a-z0-9._-]{0,63}$（小写字母、数字、点、下划线、连字符）。',
+      );
+      return null;
+    }
+    const interval = Number(intervalMinutes);
+    if (!Number.isFinite(interval) || !isAllowedSyncInterval(interval)) {
+      setActionError('请从下拉列表中选择同步间隔。');
+      return null;
+    }
+    const trimmedToken = token.trim();
+    if (trimmedToken === '') {
+      if (!snapshot?.hasToken) {
+        setActionError('请填写 DataRoost 客户端 Token（以 dr_ 开头）。');
+        return null;
+      }
+    } else if (!DATAROOST_TOKEN_PATTERN.test(trimmedToken)) {
+      setActionError('Token 格式不正确，应为 dr_ 开头的字符串。');
+      return null;
+    }
+    return { baseUrl: normalizedBaseUrl, interval };
+  }
+
+  async function onSubmit(event: TargetedSubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    void runAction(
-      'save',
-      () =>
-        saveSyncConfig({
-          baseUrl: DATAROOST_DEFAULT_BASE_URL,
-          collection: collection.trim(),
-          intervalMinutes: Number(intervalMinutes),
-          token: token.trim() || undefined,
-        }),
-      'DataRoost 配置已保存。',
-      () => {
-        setToken('');
-        setDirty(false);
-      },
-    );
+    if (busy !== null) {
+      return;
+    }
+    setActionError(null);
+    setMessage(null);
+    const checked = validateForm();
+    if (!checked) {
+      return;
+    }
+    setBusy('save');
+    try {
+      // chrome.permissions.request must be triggered by this user gesture before any request.
+      const granted = await requestOriginPermission(checked.baseUrl);
+      if (!granted) {
+        setActionError(
+          `未授权访问 ${syncBaseUrlOriginPattern(checked.baseUrl) ?? checked.baseUrl}，同步已暂停；本地项目功能不受影响。请重新授权或改用默认地址。`,
+        );
+        await refresh();
+        return;
+      }
+      const next = await saveSyncConfig({
+        baseUrl: checked.baseUrl,
+        collection: collection.trim(),
+        intervalMinutes: checked.interval,
+        token: token.trim() || undefined,
+      });
+      setSnapshot(next);
+      setToken('');
+      setDirty(false);
+      setMessage('DataRoost 配置已保存。');
+    } catch (caught) {
+      const info = toSyncErrorInfo(caught);
+      if (info.code === 'invalid_config' || info.code === 'invalid_request') {
+        setActionError(info.message);
+      }
+      await refresh();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onGrantPermission(): Promise<void> {
+    if (busy !== null || !snapshot) {
+      return;
+    }
+    setBusy('permission');
+    setActionError(null);
+    setMessage(null);
+    try {
+      const granted = await requestOriginPermission(snapshot.baseUrl);
+      if (!granted) {
+        setActionError(
+          `未授权访问 ${syncBaseUrlOriginPattern(snapshot.baseUrl) ?? snapshot.baseUrl}，同步保持暂停；本地项目功能不受影响。`,
+        );
+        await refresh();
+        return;
+      }
+      setMessage('已授权站点权限，正在重试同步。');
+      try {
+        setSnapshot(await syncNow());
+      } catch (caught) {
+        const info = toSyncErrorInfo(caught);
+        if (info.code === 'invalid_config' || info.code === 'invalid_request') {
+          setActionError(info.message);
+        }
+        await refresh();
+      }
+    } finally {
+      setBusy(null);
+    }
   }
 
   function onInitialize(strategy: SyncStrategy): void {
@@ -132,13 +219,37 @@ export function DataRoostSyncPanel() {
   const state = snapshot?.state ?? 'unconfigured';
   const conflictCount = snapshot?.conflictCopies.length ?? 0;
   const showConflict = conflictCount > 0 || (snapshot?.lastConflict ?? null) !== null;
+  const currentInterval = Number(intervalMinutes);
+  const legacyInterval =
+    Number.isFinite(currentInterval) && !isAllowedSyncInterval(currentInterval)
+      ? currentInterval
+      : null;
+  const initializedLabel = snapshot?.stats?.initialized
+    ? '已完成'
+    : state === 'needs_init'
+      ? '待初始化'
+      : '未完成';
+  const hostPermissionLabel = snapshot?.hostPermissionGranted ? '已授权' : '未授权';
+  const lastSyncText = snapshot?.lastSyncAt
+    ? `${formatSyncDateTime(snapshot.lastSyncAt)}（${syncTriggerLabel(snapshot.lastTrigger)}）`
+    : '尚未同步';
+  const timerSyncText = snapshot?.scheduled
+    ? `已设置 · ${syncIntervalLabel(Math.max(1, snapshot.intervalMinutes))} · 已触发 ${snapshot.timerTriggerCount} 次 · 上次触发 ${formatSyncDateTime(snapshot.lastTimerTriggerAt)}`
+    : `未设置 · 已触发 ${snapshot?.timerTriggerCount ?? 0} 次 · 上次触发 ${formatSyncDateTime(snapshot?.lastTimerTriggerAt ?? null)}`;
+  const queueText = `待同步 ${snapshot?.stats?.pendingCount ?? 0} 条 · 失败 ${snapshot?.stats?.failedCount ?? 0} 条 · 冲突 ${snapshot?.lastSummary?.conflicts ?? 0} 个`;
+  const summaryText = snapshot?.lastSummary
+    ? `拉取 ${snapshot.lastSummary.pulled} · 推送 ${snapshot.lastSummary.pushed} · 冲突 ${snapshot.lastSummary.conflicts} · 重同步 ${snapshot.lastSummary.resynced ? '是' : '否'}`
+    : '无';
+  const recordsText = snapshot?.stats
+    ? `${snapshot.stats.recordCount} / ${snapshot.stats.tombstoneCount}`
+    : '—';
 
   return (
     <section class="panel" aria-busy={working}>
       <h2>DataRoost 同步</h2>
       <p class="muted">
-        将项目列表（仓库、顺序与匹配规则）作为 doc 集合中的 <code>projects</code> 记录双向同步到
-        DataRoost；GitHub 令牌与 Release 缓存不会上传。
+        将项目列表（仓库、顺序与匹配规则）作为 doc 集合中的 <code>projects-main</code>{' '}
+        记录双向同步到 DataRoost；GitHub 令牌与 Release 缓存不会上传。
       </p>
 
       {snapshot ? (
@@ -151,28 +262,48 @@ export function DataRoostSyncPanel() {
               <span class="sync-pill-dot" aria-hidden="true"></span>
               {syncStateLabel(state)}
             </span>
-            {configured ? (
-              <span class="muted">
-                {syncIntervalLabel(snapshot.intervalMinutes)} · 集合 {snapshot.collection}
-              </span>
-            ) : (
-              <span class="muted">尚未配置 Token</span>
-            )}
+            <span class="muted">初始化：{initializedLabel}</span>
           </div>
-          {configured ? (
-            <p class="muted">
-              {snapshot.lastSyncAt
-                ? `最近同步：${formatSyncTime(snapshot.lastSyncAt)}（${syncTriggerLabel(snapshot.lastTrigger)}）`
-                : '尚未同步'}
-              {snapshot.scheduled ? ' · 定时任务已启用' : ' · 定时任务未启用'}
+          <div class="sync-details">
+            <p>
+              <span class="sync-detail-label">服务地址：</span>
+              {snapshot.baseUrl}（站点权限：{hostPermissionLabel}）
             </p>
-          ) : null}
-          {snapshot.stats ? (
-            <p class="muted">
-              同步统计：记录 {snapshot.stats.recordCount} · 待推送 {snapshot.stats.pendingCount} ·
-              失败 {snapshot.stats.failedCount} · 游标 seq {snapshot.stats.cursorSince}
+            <p>
+              <span class="sync-detail-label">集合：</span>
+              {snapshot.collection}（doc）
             </p>
-          ) : null}
+            <p>
+              <span class="sync-detail-label">最近同步：</span>
+              {lastSyncText}
+            </p>
+            <p>
+              <span class="sync-detail-label">定时同步：</span>
+              {timerSyncText}
+            </p>
+            <p>
+              <span class="sync-detail-label">本地队列：</span>
+              {queueText}
+            </p>
+            <p>
+              <span class="sync-detail-label">最近同步结果：</span>
+              {summaryText}
+            </p>
+            <p>
+              <span class="sync-detail-label">SDK 本地记录 / 墓碑：</span>
+              {recordsText}
+            </p>
+            <p>
+              <span class="sync-detail-label">更新时间：</span>
+              {formatSyncDateTime(snapshot.updatedAt)}
+            </p>
+            {snapshot.lastError ? (
+              <p class="sync-last-error">
+                <span class="sync-detail-label">最近错误：</span>
+                {snapshot.lastError.code} · {describeSyncError(snapshot.lastError)}
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div class="sync-status">
@@ -184,6 +315,25 @@ export function DataRoostSyncPanel() {
           </div>
         </div>
       )}
+
+      {configured && snapshot && !snapshot.hostPermissionGranted ? (
+        <div class="notice notice-warning" role="status">
+          <p class="notice-title">需要授权访问 DataRoost 地址</p>
+          <p class="notice-detail">
+            未授权访问 {snapshot.baseUrl}，同步已暂停；本地项目功能不受影响。授权后会自动重试同步。
+          </p>
+          <div class="sync-actions">
+            <button
+              type="button"
+              class="primary"
+              disabled={working}
+              onClick={() => void onGrantPermission()}
+            >
+              {busy === 'permission' ? '请求授权中…' : '重新授权站点权限'}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {state === 'needs_init' ? (
         <div class="notice notice-warning" role="status">
@@ -221,7 +371,7 @@ export function DataRoostSyncPanel() {
             <p class="notice-detail">
               最近冲突：{snapshot.lastConflict.id}
               {snapshot.lastConflict.conflictId ? ` → ${snapshot.lastConflict.conflictId}` : ''}（
-              {formatSyncTime(snapshot.lastConflict.at)}）
+              {formatSyncDateTime(snapshot.lastConflict.at)}）
             </p>
           ) : null}
         </div>
@@ -238,11 +388,21 @@ export function DataRoostSyncPanel() {
         </div>
       ) : null}
 
-      <form class="sync-form" aria-busy={working} onSubmit={onSubmit}>
+      <form class="sync-form" aria-busy={working} onSubmit={(event) => void onSubmit(event)}>
         <div class="sync-form-grid">
           <div class="sync-field sync-field-wide">
             <label for="dataroost-base-url">服务地址</label>
-            <input id="dataroost-base-url" value={DATAROOST_DEFAULT_BASE_URL} readOnly />
+            <input
+              id="dataroost-base-url"
+              value={baseUrl}
+              onInput={(event) => {
+                setBaseUrl(event.currentTarget.value);
+                setDirty(true);
+              }}
+              placeholder={DATAROOST_DEFAULT_BASE_URL}
+              autocomplete="off"
+              spellcheck={false}
+            />
           </div>
           <div class="sync-field">
             <label for="dataroost-collection">集合名（doc 模式）</label>
@@ -259,19 +419,26 @@ export function DataRoostSyncPanel() {
             />
           </div>
           <div class="sync-field">
-            <label for="dataroost-interval">同步间隔（分钟）</label>
-            <input
+            <label for="dataroost-interval">同步间隔</label>
+            <select
               id="dataroost-interval"
-              type="number"
-              min="0.5"
-              max="60"
-              step="0.5"
               value={intervalMinutes}
-              onInput={(event) => {
+              onChange={(event) => {
                 setIntervalMinutes(event.currentTarget.value);
                 setDirty(true);
               }}
-            />
+            >
+              {DATAROOST_INTERVAL_OPTIONS_MINUTES.map((minutes) => (
+                <option key={minutes} value={String(minutes)}>
+                  {syncIntervalLabel(minutes)}
+                </option>
+              ))}
+              {legacyInterval !== null ? (
+                <option value={String(legacyInterval)}>
+                  {syncIntervalLabel(legacyInterval)}（旧值，请重新选择）
+                </option>
+              ) : null}
+            </select>
           </div>
           <div class="sync-field sync-field-wide">
             <label for="dataroost-token">客户端 Token</label>
@@ -289,13 +456,18 @@ export function DataRoostSyncPanel() {
             />
           </div>
         </div>
+        {legacyInterval !== null ? (
+          <p class="sync-legacy-warning" role="status">
+            当前同步间隔 {legacyInterval}{' '}
+            分钟不在可选列表中，请重新选择后保存；未重新保存前会保留原配置，后台至少按 1
+            分钟周期运行。
+          </p>
+        ) : null}
         <p class="muted sync-hint">
           集合名需匹配 <code>{'^[a-z0-9][a-z0-9._-]{0,63}$'}</code>
-          ，模式创建后不可修改。当前扩展仅申请了默认地址 <code>
-            {DATAROOST_DEFAULT_BASE_URL}
-          </code>{' '}
-          的访问权限。Token 只保存在 chrome.storage.local 的独立配置项中，不会出现在状态、日志或 URL
-          中。
+          ，模式创建后不可修改。默认地址 <code>{DATAROOST_DEFAULT_BASE_URL}</code>{' '}
+          已常驻授权；填写其他 http/https 地址时会在保存前按需申请该站点的权限。Token 只保存在
+          chrome.storage.local 的独立配置项中，不会出现在状态、日志或 URL 中。
         </p>
         <div class="sync-actions">
           <button type="submit" class="primary" disabled={working}>

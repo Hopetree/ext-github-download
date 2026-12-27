@@ -3,6 +3,19 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
+## [1.4.0] - 2026-12-27
+
+### 新增
+
+- DataRoost 同步间隔改为下拉选项：1、5、15、30、60、120、360、480、1440 分钟；读取旧配置时保留不在列表中的
+  旧间隔并提示重新选择，不静默改变周期；alarm 周期不低于 1 分钟下限。
+- 支持非默认 DataRoost 服务地址：manifest 增加 `optional_host_permissions: ["http://*/*", "https://*/*"]`，
+  保存配置前通过 `chrome.permissions.request` 按需申请具体 origin 权限；未授权或权限撤销时同步降级暂停并显示
+  重新授权入口。
+- 选项页同步状态改为结构化展示：同步状态/初始化、服务地址与站点权限、集合、最近同步、定时同步周期与触发次数、
+  本地队列、最近同步结果、SDK 本地记录/墓碑、更新时间与异常时的最近错误；弹窗前台仍不展示同步信息。
+- doc 集合业务记录 ID 采用「资源类型前缀 + 稳定后缀」规范，项目列表记录改为 `projects-main`。
+
 ## [1.3.0] - 2026-12-27
 
 ### 新增

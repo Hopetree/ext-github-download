@@ -38,14 +38,31 @@ export function syncTriggerLabel(trigger: SyncTrigger | null): string {
     return '—';
   }
   const labels: Record<SyncTrigger, string> = {
-    install: '安装时',
-    startup: '浏览器启动',
+    install: '安装',
+    startup: '启动',
     timer: '定时触发',
-    manual: '手动触发',
-    config: '保存配置',
+    manual: '手动同步',
+    config: '配置保存',
     'local-change': '项目变更',
   };
   return labels[trigger];
+}
+
+/** Local timestamp as YYYY-MM-DD HH:mm:ss; `—` when missing or invalid. */
+export function formatSyncDateTime(iso: string | null): string {
+  if (iso === null) {
+    return '—';
+  }
+  const millis = Date.parse(iso);
+  if (Number.isNaN(millis)) {
+    return '—';
+  }
+  const date = new Date(millis);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  );
 }
 
 export function syncIntervalLabel(minutes: number): string {
@@ -84,6 +101,8 @@ export function describeSyncError(error: SyncErrorInfo): string {
   switch (error.code) {
     case 'auth_error':
       return 'DataRoost Token 无效、已过期或被吊销（401）。请在下方填写新的 Token 并保存。';
+    case 'permission_required':
+      return '缺少访问当前 DataRoost 服务地址的站点权限，同步已暂停；请在下方重新授权。本地项目功能不受影响。';
     case 'forbidden':
       return 'Token 未被允许访问该集合（403）。请在 DataRoost 管理台检查客户端的集合白名单。';
     case 'collection_mode_mismatch':
@@ -103,7 +122,7 @@ export function describeSyncError(error: SyncErrorInfo): string {
     case 'invalid_payload':
       return '项目数据不是合法的 JSON 载荷，未同步。';
     case 'invalid_remote_payload':
-      return 'DataRoost 中的项目文档格式无效，已保留本地项目数据。请在管理台检查记录 projects 的内容。';
+      return 'DataRoost 中的项目文档格式无效，已保留本地项目数据。请在管理台检查记录 projects-main 的内容。';
     case 'invalid_local_projects':
       return '扩展本地项目数据格式无效，暂未同步到 DataRoost。';
     case 'config_missing':

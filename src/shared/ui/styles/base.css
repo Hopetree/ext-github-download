@@ -67,7 +67,8 @@ button:hover:not(:disabled) {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -108,7 +109,8 @@ button.danger-link:hover:not(:disabled) {
   text-decoration: underline;
 }
 
-input {
+input,
+select {
   min-width: 0;
   padding: 5px 8px;
   border: 1px solid var(--border);

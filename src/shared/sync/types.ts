@@ -77,6 +77,8 @@ export interface StoredSyncStatus {
   readonly lastError: SyncErrorInfo | null;
   readonly conflictCopies: readonly string[];
   readonly lastConflict: SyncConflictInfo | null;
+  readonly timerTriggerCount: number;
+  readonly lastTimerTriggerAt: string | null;
   readonly updatedAt: string | null;
 }
 
@@ -85,6 +87,7 @@ export interface SyncSnapshot extends StoredSyncStatus, PublicSyncConfig {
   readonly configured: boolean;
   readonly hasToken: boolean;
   readonly scheduled: boolean;
+  readonly hostPermissionGranted: boolean;
 }
 
 export interface SaveSyncConfigInput {

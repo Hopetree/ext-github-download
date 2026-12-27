@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeSyncError,
+  formatSyncDateTime,
   formatSyncError,
   syncIntervalLabel,
   syncStateLabel,
@@ -15,6 +16,8 @@ describe('sync labels', () => {
     expect(syncStateLabel('needs_init')).toBe('待初始化');
     expect(syncStateTone('synced')).toBe('ok');
     expect(syncStateTone('error')).toBe('error');
+    expect(syncTriggerLabel('timer')).toBe('定时触发');
+    expect(syncTriggerLabel('manual')).toBe('手动同步');
     expect(syncTriggerLabel('local-change')).toBe('项目变更');
     expect(syncTriggerLabel(null)).toBe('—');
   });
@@ -24,11 +27,20 @@ describe('sync labels', () => {
     expect(syncIntervalLabel(5)).toBe('每 5 分钟');
     expect(syncIntervalLabel(0)).toBe('—');
   });
+
+  it('formats local sync timestamps with seconds', () => {
+    expect(formatSyncDateTime('2026-12-27T19:47:45.000Z')).toMatch(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+    );
+    expect(formatSyncDateTime(null)).toBe('—');
+    expect(formatSyncDateTime('bad')).toBe('—');
+  });
 });
 
 describe('describeSyncError', () => {
   it.each([
     ['auth_error', /重新|新的 Token/],
+    ['permission_required', /重新授权/],
     ['forbidden', /白名单/],
     ['strategy_required', /合并/],
     ['network_error', /127\.0\.0\.1:8654/],

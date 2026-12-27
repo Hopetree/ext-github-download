@@ -150,6 +150,8 @@ export function manifestLocalPaths(manifest: Record<string, unknown>): string[] 
 }
 
 const BROAD_MATCH_PATTERNS = new Set(['<all_urls>', '*://*/*', 'http://*/*', 'https://*/*']);
+/** Optional host permissions may declare the http/https wildcard range for user-driven requests. */
+const ALLOWED_OPTIONAL_HOST_PATTERNS = new Set(['http://*/*', 'https://*/*']);
 
 function checkPermissions(manifest: Record<string, unknown>): string[] {
   const problems: string[] = [];
@@ -164,11 +166,15 @@ function checkPermissions(manifest: Record<string, unknown>): string[] {
       continue;
     }
     for (const permission of list) {
-      if (typeof permission === 'string' && BROAD_MATCH_PATTERNS.has(permission)) {
-        problems.push(
-          `manifest.json must not request the catch-all pattern "${permission}" (${key})`,
-        );
+      if (typeof permission !== 'string' || !BROAD_MATCH_PATTERNS.has(permission)) {
+        continue;
       }
+      if (key === 'optional_host_permissions' && ALLOWED_OPTIONAL_HOST_PATTERNS.has(permission)) {
+        continue;
+      }
+      problems.push(
+        `manifest.json must not request the catch-all pattern "${permission}" (${key})`,
+      );
     }
   }
   return problems;
