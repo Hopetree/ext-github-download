@@ -26,6 +26,23 @@ import {
 import { requestOriginPermission } from '../shared/sync/permissions';
 import type { SyncSnapshot, SyncStrategy } from '../shared/sync/types';
 import { useSyncState } from '../shared/sync/use-sync-state';
+import { CustomSelect } from '../shared/ui/select';
+
+function intervalOptionLabel(minutes: number): string {
+  if (minutes === 120) {
+    return '2 小时';
+  }
+  if (minutes === 360) {
+    return '6 小时';
+  }
+  if (minutes === 480) {
+    return '8 小时';
+  }
+  if (minutes === 1440) {
+    return '24 小时';
+  }
+  return `${minutes} 分钟`;
+}
 
 export function DataRoostSyncPanel() {
   const { snapshot, error: stateError, refresh, setSnapshot } = useSyncState();
@@ -243,6 +260,16 @@ export function DataRoostSyncPanel() {
   const recordsText = snapshot?.stats
     ? `${snapshot.stats.recordCount} / ${snapshot.stats.tombstoneCount}`
     : '—';
+  const intervalOptions = DATAROOST_INTERVAL_OPTIONS_MINUTES.map((minutes) => ({
+    value: String(minutes),
+    label: intervalOptionLabel(minutes),
+  }));
+  if (legacyInterval !== null) {
+    intervalOptions.push({
+      value: String(legacyInterval),
+      label: `${intervalOptionLabel(legacyInterval)}（旧值，请重新选择）`,
+    });
+  }
   const statusLines = snapshot
     ? [
         `同步状态：${syncStateLabel(state)} · 初始化：${initializedLabel}`,
@@ -396,26 +423,16 @@ export function DataRoostSyncPanel() {
             />
           </div>
           <div class="sync-field">
-            <label for="dataroost-interval">同步间隔</label>
-            <select
+            <label for="dataroost-interval">周期同步间隔</label>
+            <CustomSelect
               id="dataroost-interval"
               value={intervalMinutes}
-              onChange={(event) => {
-                setIntervalMinutes(event.currentTarget.value);
+              options={intervalOptions}
+              onChange={(value) => {
+                setIntervalMinutes(value);
                 setDirty(true);
               }}
-            >
-              {DATAROOST_INTERVAL_OPTIONS_MINUTES.map((minutes) => (
-                <option key={minutes} value={String(minutes)}>
-                  {syncIntervalLabel(minutes)}
-                </option>
-              ))}
-              {legacyInterval !== null ? (
-                <option value={String(legacyInterval)}>
-                  {syncIntervalLabel(legacyInterval)}（旧值，请重新选择）
-                </option>
-              ) : null}
-            </select>
+            />
           </div>
           <div class="sync-field sync-field-wide">
             <label for="dataroost-token">客户端 Token</label>
