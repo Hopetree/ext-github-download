@@ -205,10 +205,10 @@ button.drag-handle:hover:not(:disabled) {
 .sync-status-code {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid #30363d;
   border-radius: var(--radius);
-  color: var(--text);
-  background: var(--surface);
+  color: #e6edf3;
+  background: #0d1117;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.65;
