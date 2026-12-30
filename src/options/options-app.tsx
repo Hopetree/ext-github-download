@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'preact/hooks';
-import type { TargetedDragEvent, TargetedSubmitEvent } from 'preact';
+import type { TargetedDragEvent, TargetedKeyboardEvent, TargetedSubmitEvent } from 'preact';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import { repoKey, repoUrl } from '../shared/github/repo-input';
@@ -18,6 +18,15 @@ import type { DropPlacement } from './project-order';
 import { DataRoostSyncPanel } from './sync-panel';
 
 const KEPT_NOTICES = 3;
+
+const SETTINGS_TABS = [
+  { id: 'projects', label: '项目' },
+  { id: 'sync', label: 'DataRoost 同步' },
+  { id: 'github-token', label: 'GitHub 令牌' },
+  { id: 'data', label: '数据与权限' },
+] as const;
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]['id'];
 
 function dropPlacement(event: TargetedDragEvent<HTMLLIElement>): DropPlacement {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -46,8 +55,10 @@ export function OptionsApp() {
     readonly id: string;
     readonly placement: DropPlacement;
   } | null>(null);
+  const [activeTab, setActiveTab] = useState<SettingsTab>('projects');
   const [notices, setNotices] = useState<readonly Notice[]>([]);
   const nextNoticeId = useRef(0);
+  const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
 
   const pushNotice = useCallback((notice: Omit<Notice, 'id'>) => {
     nextNoticeId.current += 1;
@@ -230,6 +241,28 @@ export function OptionsApp() {
     [forgetDraft, pushNotice, reportError, savingPatternId, services.projects, setPatternError],
   );
 
+  function onTabKeyDown(event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void {
+    let nextIndex: number;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % SETTINGS_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = SETTINGS_TABS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = SETTINGS_TABS[nextIndex];
+    if (!nextTab) {
+      return;
+    }
+    setActiveTab(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  }
+
   return (
     <main class="options">
       <h1>GitHub Releases 下载</h1>
@@ -248,7 +281,35 @@ export function OptionsApp() {
         </div>
       ))}
 
-      <section class="panel">
+      <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+        {SETTINGS_TABS.map((tab, index) => (
+          <button
+            key={tab.id}
+            ref={(element) => {
+              tabRefs.current[tab.id] = element;
+            }}
+            type="button"
+            role="tab"
+            id={`settings-tab-${tab.id}`}
+            class={`settings-tab${activeTab === tab.id ? ' is-active' : ''}`}
+            aria-selected={activeTab === tab.id}
+            aria-controls={`settings-panel-${tab.id}`}
+            tabIndex={activeTab === tab.id ? 0 : -1}
+            onClick={() => setActiveTab(tab.id)}
+            onKeyDown={(event) => onTabKeyDown(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      <section
+        id="settings-panel-projects"
+        class="panel"
+        role="tabpanel"
+        aria-labelledby="settings-tab-projects"
+        hidden={activeTab !== 'projects'}
+      >
         <h2>项目</h2>
         <p class="muted">
           拖动项目左侧的手柄（或聚焦手柄后按 ↑ / ↓）可以调整顺序，弹窗中也会按这个顺序显示。
@@ -403,9 +464,22 @@ export function OptionsApp() {
         <AddProjectForm onAdded={() => undefined} />
       </section>
 
-      <DataRoostSyncPanel />
+      <div
+        id="settings-panel-sync"
+        role="tabpanel"
+        aria-labelledby="settings-tab-sync"
+        hidden={activeTab !== 'sync'}
+      >
+        <DataRoostSyncPanel />
+      </div>
 
-      <section class="panel">
+      <section
+        id="settings-panel-github-token"
+        class="panel"
+        role="tabpanel"
+        aria-labelledby="settings-tab-github-token"
+        hidden={activeTab !== 'github-token'}
+      >
         <h2>GitHub 令牌（可选）</h2>
         <p class="muted">
           配置一个只读的个人访问令牌后，请求以你的账号身份发出：匿名调用为每小时 60 次，使用令牌后为
@@ -448,7 +522,13 @@ export function OptionsApp() {
         </p>
       </section>
 
-      <section class="panel">
+      <section
+        id="settings-panel-data"
+        class="panel"
+        role="tabpanel"
+        aria-labelledby="settings-tab-data"
+        hidden={activeTab !== 'data'}
+      >
         <h2>数据与权限</h2>
         <p class="muted">
           项目列表与版本缓存保存在浏览器的扩展本地存储中，不上传到任何服务器。扩展只使用「存储」权限，安装时不会出现权限提示；下载在新标签页中进行，由浏览器自行完成。

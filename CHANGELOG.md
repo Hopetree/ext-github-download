@@ -3,6 +3,13 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
+## [1.4.5] - 2026-12-30
+
+### 变更
+
+- 选项页拆分为「项目」「DataRoost 同步」「GitHub 令牌」「数据与权限」四个标签页；切换标签时隐藏而非卸载，
+  保留未提交的表单内容、同步状态订阅与后台操作，不影响原有功能。
+
 ## [1.4.4] - 2026-12-27
 
 ### 修复
