@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   projects: 'projects',
   releaseCache: 'releaseCache',
   auth: 'auth',
+  downloadSettings: 'downloadSettings',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

@@ -5,6 +5,7 @@ import { createDownloadTabOpener } from '../github/download-tab';
 import type { DownloadTabOpener } from '../github/download-tab';
 import { GithubClient } from '../github/github-client';
 import { AuthRepository } from '../storage/auth-repository';
+import { DownloadSettingsRepository } from '../storage/download-settings-repository';
 import { createLocalKeyValueStorage } from '../storage/key-value-storage';
 import type { KeyValueStorage } from '../storage/key-value-storage';
 import { ProjectsRepository } from '../storage/projects-repository';
@@ -16,6 +17,8 @@ export interface UiServices {
   readonly releaseCache: ReleaseCacheRepository;
   /** The optional GitHub access token. */
   readonly auth: AuthRepository;
+  /** Local-only download preferences such as the optional mirror source. */
+  readonly downloadSettings: DownloadSettingsRepository;
   readonly github: GithubClient;
   /** Opens a release file in a new tab so that the browser downloads it. */
   readonly downloadTab: DownloadTabOpener;
@@ -31,6 +34,7 @@ export function createUiServices(): UiServices {
     projects: new ProjectsRepository(local),
     releaseCache: new ReleaseCacheRepository(local),
     auth,
+    downloadSettings: new DownloadSettingsRepository(local),
     github: new GithubClient({ getToken: () => auth.getToken() }),
     downloadTab: createDownloadTabOpener({
       // Opened in the background so the popup stays open for the next download.

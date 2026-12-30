@@ -39,6 +39,26 @@ describe('createDownloadTabOpener', () => {
     expect(port.create).not.toHaveBeenCalled();
   });
 
+  it('opens a configured mirror URL only when its exact origin is allowed', async () => {
+    const port = { create: vi.fn(async () => undefined) };
+    const mirrorUrl = `https://mirror.example/${file}`;
+    const opener = createDownloadTabOpener(port);
+
+    await opener.open(mirrorUrl, { allowedOrigins: ['https://mirror.example'] });
+    expect(port.create).toHaveBeenCalledExactlyOnceWith(mirrorUrl);
+
+    await expect(
+      opener.open('https://other.example/file.zip', {
+        allowedOrigins: ['https://mirror.example'],
+      }),
+    ).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' });
+    await expect(
+      opener.open('https://user:pass@mirror.example/file.zip', {
+        allowedOrigins: ['https://mirror.example'],
+      }),
+    ).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' });
+  });
+
   it('reports a tab the browser would not open as DOWNLOAD_FAILED and keeps the cause', async () => {
     const cause = new Error('No window in this context');
     const port = { create: () => Promise.reject(cause) };

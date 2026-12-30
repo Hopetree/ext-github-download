@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'preact/hooks';
 import { STORAGE_KEYS } from '../shared/constants';
 import { AppError } from '../shared/errors';
+import { resolveDownloadUrl } from '../shared/github/download-mirror';
 import type { DownloadTarget } from '../shared/github/download-targets';
 import { repoKey } from '../shared/github/repo-input';
 import { refreshSequentially } from '../shared/github/sequential-refresh';
@@ -39,6 +40,10 @@ export function PopupApp() {
       { storage: services.local, key: STORAGE_KEYS.projects },
       { storage: services.local, key: STORAGE_KEYS.releaseCache },
     ],
+  );
+  const downloadSettings = useStored(
+    () => services.downloadSettings.get(),
+    [{ storage: services.local, key: STORAGE_KEYS.downloadSettings }],
   );
   const [uiByProject, setUiByProject] = useState<UiByProject>(() => new Map());
   const [notices, setNotices] = useState<readonly Notice[]>([]);
@@ -179,15 +184,24 @@ export function PopupApp() {
       // Exactly what is shown is downloaded: no hidden request updates the release first.
       patchUi(project.id, { downloading: true });
       try {
-        await services.downloadTab.open(target.url);
-        pushNotice('info', `已在新标签页中打开下载：${target.fileName}`);
+        const mirrorTemplate = downloadSettings.value?.mirrorTemplate ?? null;
+        const resolved = resolveDownloadUrl(target.url, mirrorTemplate);
+        await services.downloadTab.open(resolved.url, {
+          allowedOrigins: resolved.mirrorOrigin ? [resolved.mirrorOrigin] : [],
+        });
+        pushNotice(
+          'info',
+          resolved.mirrored
+            ? `已通过镜像源在新标签页中打开下载：${target.fileName}`
+            : `已在新标签页中打开下载：${target.fileName}`,
+        );
       } catch (error) {
         reportError(error);
       } finally {
         patchUi(project.id, { downloading: false });
       }
     },
-    [patchUi, pushNotice, reportError, services.downloadTab],
+    [downloadSettings.value, patchUi, pushNotice, reportError, services.downloadTab],
   );
 
   const openOptions = useCallback(async () => {

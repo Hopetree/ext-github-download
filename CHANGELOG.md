@@ -3,6 +3,15 @@
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。版本号以 `public/manifest.json` 为准。
 
+## [1.5.0] - 2026-12-30
+
+### 新增
+
+- 新增「下载设置」标签页：下载 Release 包可选使用 GitHub 镜像源，默认直连 GitHub；提供
+  gh-proxy.com、gh-proxy.org、ghproxy.net、ghfast.top 预设与自定义镜像源（支持镜像前缀或含 `{url}`
+  占位符的模板）。镜像仅作用于 GitHub 下载链接，API 请求仍直连 github.com；下载设置仅保存在本地，不参与
+  DataRoost 同步。
+
 ## [1.4.5] - 2026-12-30
 
 ### 变更

@@ -13,6 +13,7 @@ import { formatDate } from '../shared/ui/format';
 import type { Notice } from '../shared/ui/notice';
 import { useServices } from '../shared/ui/services';
 import { useStored } from '../shared/ui/use-stored';
+import { DownloadSettingsPanel } from './download-settings-panel';
 import { dropDestinationIndex } from './project-order';
 import type { DropPlacement } from './project-order';
 import { DataRoostSyncPanel } from './sync-panel';
@@ -21,6 +22,7 @@ const KEPT_NOTICES = 3;
 
 const SETTINGS_TABS = [
   { id: 'projects', label: '项目' },
+  { id: 'download', label: '下载设置' },
   { id: 'sync', label: 'DataRoost 同步' },
   { id: 'github-token', label: 'GitHub 令牌' },
   { id: 'data', label: '数据与权限' },
@@ -463,6 +465,15 @@ export function OptionsApp() {
         )}
         <AddProjectForm onAdded={() => undefined} />
       </section>
+
+      <div
+        id="settings-panel-download"
+        role="tabpanel"
+        aria-labelledby="settings-tab-download"
+        hidden={activeTab !== 'download'}
+      >
+        <DownloadSettingsPanel />
+      </div>
 
       <div
         id="settings-panel-sync"

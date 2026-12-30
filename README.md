@@ -18,7 +18,8 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 可选接入 DataRoost 同步�
   之后再次展开只显示已保存的列表，列表内另有「刷新版本列表」。
 - 每个文件按钮的宽度受限，过长的文件名以省略号显示，右侧的文件大小始终在同一行显示，不会换行。
 - 下载 = 在新标签页中打开当前显示文件的下载地址，由浏览器自己完成；扩展不经过下载内容，也不需要
-  `downloads` 权限。下载时不会额外向 GitHub 发请求（用的是已保存的数据）。
+  `downloads` 权限。下载时不会额外向 GitHub 发请求（用的是已保存的数据）。可在选项页「下载设置」选择
+  GitHub 镜像源（预设或自定义前缀/模板），默认直连 GitHub。
 - 可选配置 GitHub 只读令牌：配置后请求以你的身份发出（每小时 5000 次，且 `304 Not Modified` 不计数）；
   未配置时匿名请求（每小时 60 次）。令牌只保存在扩展本地存储，只发送给 `api.github.com`。
 - **按项目筛选文件**：每个项目可以填一个「匹配规则」——不区分大小写的正则表达式，只显示文件名匹配的发布文件
@@ -26,7 +27,7 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 可选接入 DataRoost 同步�
   （`<repo>-<tag>.zip`）也参与匹配；留空显示全部。卡片在正常状态下只显示匹配到的文件，不加任何筛选提示；
   没有命中时显示「没有匹配「…」的文件（共 N 个）」并给出修改入口；规则无效时不会被保存，历史数据里的无效
   规则会显示全部文件并提示修改。
-- 选项页分为「项目」「DataRoost 同步」「GitHub 令牌」「数据与权限」四个标签页：管理项目列表（添加、移除、拖动排序、匹配规则）、配置同步与令牌；切换标签不卸载表单状态，项目顺序会同步到弹窗，移除项目时同时清理它的版本缓存。
+- 选项页分为「项目」「下载设置」「DataRoost 同步」「GitHub 令牌」「数据与权限」五个标签页：管理项目列表（添加、移除、拖动排序、匹配规则）、配置下载镜像源、同步与令牌；切换标签不卸载表单状态，项目顺序会同步到弹窗，移除项目时同时清理它的版本缓存。
 - **可选接入 DataRoost 同步**：在选项页填写 DataRoost Token 与 doc 集合名后，由后台 Service Worker 通过
   `chrome.alarms` 定时把项目列表（仓库、顺序与匹配规则）双向同步到 DataRoost；GitHub 令牌与 Release 缓存不会上传。
   首次接入遇到两侧都有数据时会要求显式选择合并或以服务器为准，冲突会生成并提示冲突副本。
@@ -58,6 +59,8 @@ MIT 许可 · 可选配置只读 GitHub 令牌 · 可选接入 DataRoost 同步�
    fine-grained token，点「保存并验证」，页面会显示验证到的登录名；随时可以「清除令牌」。
 7. 移除或调整项目顺序、查看数据说明：点弹窗右上角「管理项目」进入选项页，拖动项目左侧手柄（或聚焦手柄后按 ↑ / ↓）即可排序。
 8. 需要多设备同步项目列表时，在选项页「DataRoost 同步」中填写客户端 Token 并保存配置（见下文「DataRoost 同步」）。
+9. 下载速度慢时，可在选项页「下载设置」选择预设镜像源（gh-proxy.com、gh-proxy.org、ghproxy.net、ghfast.top）
+   或自定义镜像源；自定义源可填镜像前缀（自动拼接原 GitHub 下载地址）或包含 `{url}` 的模板。默认不使用镜像。
 
 ## 开发
 
@@ -273,6 +276,9 @@ SDK 保留状态三个键：
 // auth（可选；未配置时 token 与 login 均为 null）
 { "version": 2, "token": "github_pat_…", "login": "Hopetree" }
 
+// downloadSettings（本地下载偏好；mirrorTemplate 为 null 表示直连 GitHub，不参与 DataRoost 同步）
+{ "version": 2, "mirrorTemplate": "https://gh-proxy.com/{url}" }
+
 // github-releases-download:dataroost-config（独立配置键；含 DataRoost Token，不上传到任何地方）
 { "baseUrl": "http://127.0.0.1:8654", "token": "dr_…",
   "collection": "ext.github-releases-download.projects", "intervalMinutes": 5 }
@@ -368,6 +374,7 @@ SDK 保留状态三个键：
   否则遇到长文件名时弹窗可能长时间无响应（浏览器无法中断正则匹配）。
 - 扩展没有内容脚本；GitHub 请求与下载都在弹窗/选项页内完成，页面关闭即停止。后台 Service Worker 只在配置 DataRoost 后用于项目列表同步与 alarm 调度。
 - DataRoost Token 与 GitHub 令牌一样以明文保存在 `chrome.storage.local` 的独立配置项中（仅本扩展可读），请使用独立、可随时吊销的 Token，不要授予多余集合权限。
+- 下载镜像源为第三方服务，镜像只拼接 GitHub 下载链接（Release 附件与源码包），不会代理 GitHub API；镜像可能不可用、限速或改变文件内容，请使用可信镜像源并自行校验下载文件。下载设置只保存在本地，不参与 DataRoost 同步。
 - 同一浏览器的两个扩展页面若在同一瞬间写入同一份数据，后写的赢（Chrome 没有跨上下文事务）；单页面内的
   写入已串行化，实际触发需要毫秒级的同时操作。
 
